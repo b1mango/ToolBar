@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p dist artifacts
+swift build -c release --product ToolBar
+bin=$(swift build -c release --show-bin-path)
+if [[ ! -x "$bin/ToolBar" ]]; then bin=.build/release; fi
+app="$PWD/dist/ToolBar.app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp Resources/Info.plist "$app/Contents/Info.plist"
+install -m755 "$bin/ToolBar" "$app/Contents/MacOS/ToolBar"
+/usr/bin/swift Scripts/Icon.swift "$PWD/artifacts/AppIcon.iconset"
+iconutil -c icns -o "$app/Contents/Resources/AppIcon.icns" artifacts/AppIcon.iconset
+plutil -lint "$app/Contents/Info.plist"
+codesign --force --sign - --options runtime --timestamp=none "$app"
+codesign --verify --deep --strict --verbose=2 "$app"
+/usr/bin/ditto -c -k --sequesterRsrc --keepParent "$app" dist/ToolBar-1.0.0-mac-arm64.zip
+shasum -a 256 dist/ToolBar-1.0.0-mac-arm64.zip
