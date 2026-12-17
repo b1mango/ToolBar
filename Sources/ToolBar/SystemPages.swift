@@ -154,10 +154,10 @@ struct SettingsPage: View {
             }
             Divider()
             HStack {
-                Text("登录 Mac 时在菜单栏启动")
+                Text(AppVariant.testing ? "测试版不随 Mac 登录启动" : "登录 Mac 时在菜单栏启动")
                 Spacer()
                 Toggle("登录 Mac 时在菜单栏启动", isOn: Binding(get: { store.login }, set: { store.setLogin($0) }))
-                    .labelsHidden().toggleStyle(.switch)
+                    .labelsHidden().toggleStyle(.switch).disabled(AppVariant.testing)
             }
             if !store.loginError.isEmpty {
                 Hint(store.loginError, error: true)
@@ -174,7 +174,7 @@ struct SettingsPage: View {
                 if store.needsInstall {
                     Button("授权限速") { store.authorize() }.buttonStyle(ActionStyle(filled: true)).disabled(
                         store.installing)
-                } else {
+                } else if !AppVariant.testing {
                     Button("移除服务") { store.confirmRemove = true }.buttonStyle(ActionStyle()).disabled(
                         !store.initialized || store.installing)
                 }
@@ -210,7 +210,7 @@ struct SettingsPage: View {
             Button("清空历史") { store.confirmClear = true }.buttonStyle(ActionStyle()).disabled(
                 store.reports.isEmpty && store.results.isEmpty)
             Spacer()
-            Button("退出 ToolBar") { NSApp.terminate(nil) }.buttonStyle(ActionStyle())
+            Button("退出 " + AppVariant.name) { NSApp.terminate(nil) }.buttonStyle(ActionStyle())
         }.alert("清空全部诊断和测速历史？", isPresented: $store.confirmClear) {
             Button("取消", role: .cancel) {}
             Button("清空", role: .destructive) { store.clear() }

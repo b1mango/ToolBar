@@ -2,11 +2,15 @@ import SwiftUI
 import ToolBarCore
 
 extension Store {
+    var limitTitle: String { previewingLimit ? "预计总上限" : "当前总上限" }
     var limitText: String {
+        if previewingLimit { return !sharedPath && cap > 0 ? decimal(cap) + " MB/s" : "不限速" }
         if !initialized || !service.ready { return "—" }
         return limited ? decimal(liveLimit) : "不限速"
     }
-    var indicator: Color { !initialized || mode == .off ? .secondary : operational ? .ocean : .orange }
+    var indicator: Color {
+        previewingLimit || !initialized || mode == .off ? .secondary : operational ? .ocean : .orange
+    }
 }
 
 // The stops are the supported presets, so each major tick is one actual selectable limit.
@@ -83,7 +87,7 @@ struct RemotePage: View {
                             .font(.system(size: 27, weight: .medium)).monospacedDigit().foregroundStyle(Color.ice)
                         Trend(data: store.backgroundRates, height: 52)
                         HStack {
-                            Text("当前总上限").foregroundStyle(.white.opacity(0.74))
+                            Text(store.limitTitle).foregroundStyle(.white.opacity(0.74))
                             Spacer()
                             Text(store.limitText + (store.limited ? " MB/s" : "")).monospacedDigit().fontWeight(
                                 .medium)
@@ -115,7 +119,7 @@ struct RemotePage: View {
                 Modes(LimitMode.allCases, $store.mode) { $0.rawValue }.frame(width: 224)
             }
             HStack(spacing: 10) {
-                Hint(store.explanation, error: store.initialized && !store.operational)
+                Hint(store.explanation, error: !store.previewingLimit && store.initialized && !store.operational)
                 Spacer(minLength: 0)
                 if store.needsInstall {
                     Button("授权限速") { store.authorize() }.buttonStyle(ActionStyle(filled: true)).disabled(
@@ -200,7 +204,7 @@ struct QuickPanel: View {
         VStack(alignment: .leading, spacing: 15) {
             HStack(spacing: 8) {
                 Mark().frame(width: 32, height: 32)
-                Text("ToolBar").font(.system(size: 17, weight: .semibold))
+                Text(AppVariant.name).font(.system(size: 17, weight: .semibold))
                 Spacer()
                 Button {
                     store.show?(.settings)
@@ -211,7 +215,7 @@ struct QuickPanel: View {
                     NSApp.terminate(nil)
                 } label: {
                     Image(systemName: "power").frame(width: 24, height: 24)
-                }.buttonStyle(.plain).help("退出 ToolBar").accessibilityLabel("退出 ToolBar")
+                }.buttonStyle(.plain).help("退出 " + AppVariant.name).accessibilityLabel("退出 " + AppVariant.name)
             }
             Instrument(inset: 16, radius: 17) {
                 VStack(spacing: 14) {
@@ -222,7 +226,7 @@ struct QuickPanel: View {
                     }
                     HStack(alignment: .bottom) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("当前总上限").font(.system(size: 12)).foregroundStyle(.white.opacity(0.75))
+                            Text(store.limitTitle).font(.system(size: 12)).foregroundStyle(.white.opacity(0.75))
                             Text(store.limitText + (store.limited ? " MB/s" : "")).font(
                                 .system(size: 21, weight: .medium)
                             ).foregroundStyle(Color.ice)

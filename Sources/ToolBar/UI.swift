@@ -283,7 +283,8 @@ struct Root: View {
             HStack(spacing: 8) {
                 Mark().frame(width: 38, height: 38)
                 Text("ToolBar").font(.system(size: 21, weight: .semibold)).tracking(-0.6)
-            }.padding(.leading, 5).padding(.bottom, 20).accessibilityLabel("工具合集 ToolBar")
+                if AppVariant.testing { Text("β").font(.headline).foregroundStyle(Color.ocean) }
+            }.padding(.leading, 5).padding(.bottom, 20).accessibilityLabel("工具合集 " + AppVariant.name)
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .medium))
                 TextField("查找工具", text: $store.search).textFieldStyle(.plain).focused($finding).onSubmit {

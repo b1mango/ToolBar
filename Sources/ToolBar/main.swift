@@ -2,6 +2,12 @@ import AppKit
 import SwiftUI
 import ToolBarCore
 
+enum AppVariant {
+    static let testing = Bundle.main.bundleIdentifier == "cc.b1mango.toolbar.testing"
+    static let name = testing ? "ToolBar 测试版" : "ToolBar"
+    static let show = Notification.Name((Bundle.main.bundleIdentifier ?? "cc.b1mango.toolbar") + ".show")
+}
+
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPopoverDelegate {
     let store: Store
     var item: NSStatusItem!
@@ -16,27 +22,37 @@ import ToolBarCore
         store = Store(prefs)
         super.init()
     }
+    // LaunchServices may omit launchDate for direct execution of the bundle binary.
+    private func instanceOrder(_ app: NSRunningApplication) -> (UInt64, pid_t) {
+        let pid = app.processIdentifier
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        if proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size {
+            return (info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec, pid)
+        }
+        return (.max, pid)
+    }
     func applicationDidFinishLaunching(_ note: Notification) {
         NSApp.setActivationPolicy(.accessory)
         if !verify, let identifier = Bundle.main.bundleIdentifier,
             let other = NSRunningApplication.runningApplications(withBundleIdentifier: identifier).filter({
                 !$0.isTerminated
-            }).min(by: { a, b in
-                let lhs = a.launchDate ?? .distantPast
-                let rhs = b.launchDate ?? .distantPast
-                return lhs == rhs ? a.processIdentifier < b.processIdentifier : lhs < rhs
-            }), other.processIdentifier != getpid()
+            }).min(by: { instanceOrder($0) < instanceOrder($1) }), other.processIdentifier != getpid()
         {
             if !background {
                 other.activate(options: [])
                 DistributedNotificationCenter.default().postNotificationName(
-                    .init("cc.b1mango.toolbar.show"), object: nil, userInfo: nil, deliverImmediately: true)
+                    AppVariant.show, object: nil, userInfo: nil, deliverImmediately: true)
             }
             NSApp.terminate(nil)
             return
         }
         buildMenu()
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        if AppVariant.testing {
+            item.button?.title = "β"
+            item.button?.imagePosition = .imageLeading
+        }
         item.button?.target = self
         item.button?.action = #selector(toggle)
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -50,7 +66,7 @@ import ToolBarCore
         pop.animates = false
 
         DistributedNotificationCenter.default().addObserver(
-            self, selector: #selector(showFromAnother), name: .init("cc.b1mango.toolbar.show"), object: nil)
+            self, selector: #selector(showFromAnother), name: AppVariant.show, object: nil)
         store.begin()
         if verify {
             Task { await verifyUI() }
@@ -96,7 +112,8 @@ import ToolBarCore
             b.image?.accessibilityDescription = "工具合集"
             b.image?.isTemplate = true
         }
-        b.toolTip = "ToolBar · " + store.state + (active ? " · " + decimal(store.liveLimit) + " MB/s" : "")
+        b.toolTip =
+            AppVariant.name + " · " + store.state + (active ? " · " + decimal(store.liveLimit) + " MB/s" : "")
     }
     @objc func toggle() {
         if NSApp.currentEvent?.type == .rightMouseUp {
@@ -120,7 +137,7 @@ import ToolBarCore
             contentRect: NSRect(x: 0, y: 0, width: 904, height: 694),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered,
             defer: false)
-        w.title = "工具合集 · ToolBar"
+        w.title = "工具合集 · " + AppVariant.name
         w.titleVisibility = .hidden
         w.titlebarAppearsTransparent = true
         w.isMovableByWindowBackground = true
@@ -181,10 +198,10 @@ import ToolBarCore
             menu.addItem(i)
             return m
         }
-        let appMenu = submenu("ToolBar")
+        let appMenu = submenu(AppVariant.name)
         appMenu.addItem(withTitle: "设置…", action: #selector(preferences), keyEquivalent: ",").target = self
         appMenu.addItem(
-            withTitle: "退出 ToolBar", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+            withTitle: "退出 " + AppVariant.name, action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let edit = submenu("编辑")
         for (title, action, key) in [
             ("撤销", "undo:", "z"), ("剪切", "cut:", "x"), ("复制", "copy:", "c"), ("粘贴", "paste:", "v"),
@@ -198,6 +215,10 @@ import ToolBarCore
     }
 }
 if CommandLine.arguments.contains("--service-status") {
+    if AppVariant.testing {
+        print("测试版不接管系统限速服务")
+        exit(1)
+    }
     let status = ShaperStatus.send(-1)
     print(status.ready ? "ready \(status.applied) \(status.exemptions)" : status.error)
     exit(status.ready ? 0 : 1)

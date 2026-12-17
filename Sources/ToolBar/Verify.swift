@@ -32,6 +32,17 @@ extension AppDelegate {
             try? await Task.sleep(for: .milliseconds(285))
             snapshot(w.contentView!, name)
         }
+        if AppVariant.testing {
+            precondition(!store.needsInstall && store.previewingLimit && !store.service.ready)
+            let original = store.mode
+            store.mode = .fixed
+            precondition(store.cap == store.limit && !store.limited && store.state == "限速预览")
+            store.mode = .off
+            precondition(store.cap == 0 && store.generation == 0 && !store.login)
+            store.mode = original
+            precondition(!FileManager.default.fileExists(atPath: Bundle.main.bundlePath + "/Contents/Helpers"))
+            print("Test app isolation passed")
+        }
         let tools: [Tool] = [.remote, .diagnosis, .proxy, .speed, .ports, .awake, .resources, .settings]
         for (n, t) in tools.enumerated() {
             store.theme = n % 2 == 0 ? "浅色" : "深色"

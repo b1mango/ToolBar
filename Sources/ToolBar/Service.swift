@@ -6,8 +6,9 @@ import ToolBarCore
 /// Serialize lease renewals with release so a late callback cannot reapply a limit after quit.
 final class SystemLimiter: @unchecked Sendable {
     private let queue = DispatchQueue(label: "cc.b1mango.toolbar.shaping", qos: .utility)
-    private let inspection = CommandLine.arguments.contains("--verify-ui")
+    private let inspection = AppVariant.testing || CommandLine.arguments.contains("--verify-ui")
     func apply(_ rate: Int, completion: @escaping @MainActor @Sendable (ShaperStatus) -> Void) {
+        guard !AppVariant.testing else { return }
         queue.async {
             let result = ShaperStatus.send(self.inspection ? -1 : rate)
             Task { @MainActor in completion(result) }

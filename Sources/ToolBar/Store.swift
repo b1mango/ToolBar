@@ -110,11 +110,14 @@ enum Tool: String, CaseIterable, Identifiable {
     var historyEnabled = true { didSet { prefs.set(historyEnabled, forKey: "saveHistory") } }
     var cap: Double { policy.cap(mode, limit) }
     var operational: Bool { initialized && service.ready && !sharedPath }
+    var previewingLimit: Bool { AppVariant.testing && !service.ready }
     var needsInstall: Bool {
-        initialized && !service.ready && (service.error.contains("授权") || service.error.isEmpty)
+        !AppVariant.testing && initialized && !service.ready
+            && (service.error.contains("授权") || service.error.isEmpty)
     }
     var state: String {
         if !initialized || installing { return installing ? "正在授权" : "正在检查" }
+        if previewingLimit { return "限速预览" }
         if needsInstall { return "待授权" }
         if !operational { return "已暂停" }
         if service.applied != Int(cap * 8000) { return "正在切换" }
@@ -124,6 +127,7 @@ enum Tool: String, CaseIterable, Identifiable {
         return liveLimit < limit ? "自动降速" : "远控中"
     }
     var explanation: String {
+        if previewingLimit { return "预设仅供预览，实际限速由正式版控制。" }
         if !initialized { return "正在检查系统限速服务" }
         if !authorizationError.isEmpty { return authorizationError }
         if sharedPath { return "UU 使用共享网络通道，已暂停限速以保护画面" }
@@ -274,7 +278,7 @@ enum Tool: String, CaseIterable, Identifiable {
         }
     }
     func authorize(_ install: Bool = true) {
-        guard !installing else { return }
+        guard !AppVariant.testing, !installing else { return }
         installing = true
         authorizationError = ""
         if !install { mode = .off }
@@ -307,6 +311,12 @@ enum Tool: String, CaseIterable, Identifiable {
     }
     func updateLimit() {
         guard running else { return }
+        // Never renew or release the installed app's lease from a parallel test build.
+        if AppVariant.testing {
+            initialized = true
+            updateIcon?()
+            return
+        }
         let target = sharedPath ? 0 : Int(cap * 8000)
         let now = ProcessInfo.processInfo.systemUptime
         guard !installing,
@@ -465,11 +475,13 @@ enum Tool: String, CaseIterable, Identifiable {
         updateIcon?()
     }
     func checkLogin() {
+        guard !AppVariant.testing else { return }
         let status = SMAppService.mainApp.status
         login = status == .enabled || status == .requiresApproval
         loginError = status == .requiresApproval ? "请在系统设置的登录项中批准 ToolBar。" : ""
     }
     func setLogin(_ on: Bool) {
+        guard !AppVariant.testing else { return }
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             checkLogin()
