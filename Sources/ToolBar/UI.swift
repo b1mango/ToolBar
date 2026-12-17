@@ -1,17 +1,6 @@
 import SwiftUI
 import ToolBarCore
 
-extension Color {
-    static let ocean = Color(
-        nsColor: NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                ? NSColor(srgbRed: 0.36, green: 0.81, blue: 0.92, alpha: 1)
-                : NSColor(srgbRed: 0.025, green: 0.39, blue: 0.61, alpha: 1)
-        })
-    static let subtle = Color.primary.opacity(0.046)
-    static let hairline = Color.primary.opacity(0.105)
-    static let paper = Color(nsColor: .textBackgroundColor)
-}
 func decimal(_ n: Double, _ digits: Int = 1) -> String { String(format: "%.*f", digits, n) }
 func bytes(_ n: Double) -> String {
     if n >= 1e9 { return decimal(n / 1e9, 2) + " GB" }
@@ -25,10 +14,11 @@ func timeLabel(_ time: Date) -> String {
 }
 func ms(_ n: Double?) -> String { n.map { decimal($0) + " ms" } ?? "—" }
 struct Mark: View {
+    private static let icon = Bundle.main.url(forResource: "AppIcon", withExtension: "icns").flatMap {
+        NSImage(contentsOf: $0)
+    }
     var body: some View {
-        if let url = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
-            let icon = NSImage(contentsOf: url)
-        {
+        if let icon = Self.icon {
             Image(nsImage: icon).resizable().interpolation(.high).aspectRatio(1, contentMode: .fit)
                 .accessibilityHidden(true)
         } else {
@@ -46,8 +36,10 @@ struct Tag: View {
     }
     var body: some View {
         HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 7, height: 7)
-            Text(text).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+            Circle().fill(color).frame(width: 6, height: 6).background(
+                Circle().fill(color.opacity(0.15)).padding(-3)
+            ).padding(.trailing, 3)
+            Text(text).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.quiet)
         }
     }
 }
@@ -64,9 +56,9 @@ struct Stat: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.system(size: 12)).foregroundStyle(.secondary)
+            Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.quiet)
             HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text(value).font(.system(size: font, weight: .semibold, design: .rounded)).monospacedDigit()
+                Text(value).font(.system(size: font, weight: .medium)).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.72)
                 if !unit.isEmpty { Text(unit).font(.system(size: 13, weight: .medium)) }
             }.foregroundStyle(highlight ? Color.ocean : Color.primary)
@@ -83,7 +75,7 @@ struct Hint: View {
     var body: some View {
         if !text.isEmpty {
             Text(text).font(.system(size: 12)).lineSpacing(3).foregroundStyle(
-                error ? Color.orange : Color.secondary
+                error ? Color.warningInk : Color.quiet
             ).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
         }
     }
@@ -105,13 +97,24 @@ struct KeyValue: View {
 struct ActionStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     var filled: Bool = false
+    @Environment(\.colorScheme) private var scheme
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.system(size: 13, weight: .medium)).foregroundStyle(
-            filled ? Color.white : Color.ocean
-        ).padding(.horizontal, 13).frame(minHeight: 32).background(
-            RoundedRectangle(cornerRadius: 8).fill(
-                filled ? Color(red: 0.03, green: 0.38, blue: 0.60) : Color.ocean.opacity(0.10))
-        ).opacity(!enabled ? 0.42 : (configuration.isPressed ? 0.7 : 1))
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let accent = scheme == .dark ? Color.ice : Color(rgb: 0x143A40)
+        return configuration.label.font(.system(size: 13, weight: .medium))
+            .foregroundStyle(filled ? (scheme == .dark ? Color(rgb: 0x0B2427) : Color.white) : Color.ink)
+            .padding(.horizontal, 14).frame(minHeight: 34)
+            .background(
+                shape.fill(filled ? accent : Color.raised.opacity(0.8))
+                    .overlay(
+                        shape.strokeBorder(
+                            LinearGradient(
+                                colors: [.white.opacity(0.4), .black.opacity(0.08)], startPoint: .top,
+                                endPoint: .bottom), lineWidth: 0.8)
+                    )
+                    .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
+            )
+            .opacity(!enabled ? 0.45 : (configuration.isPressed ? 0.66 : 1))
     }
 }
 struct Modes<T: Hashable>: View {
@@ -130,22 +133,18 @@ struct Modes<T: Hashable>: View {
                 Button {
                     value = item
                 } label: {
-                    Text(text(item)).font(.system(size: 13, weight: value == item ? .semibold : .regular))
-                        .foregroundStyle(value == item ? Color.primary : Color.secondary).frame(
-                            maxWidth: .infinity, minHeight: 30
-                        ).background {
-                            if value == item {
-                                RoundedRectangle(cornerRadius: 7).fill(Color(nsColor: .controlBackgroundColor))
-                                    .shadow(color: .black.opacity(0.11), radius: 1.5, y: 0.8)
-                            }
-                        }.contentShape(Rectangle())
+                    let active = value == item
+                    Text(text(item)).font(.system(size: 13, weight: active ? .semibold : .regular))
+                        .lineLimit(1).foregroundStyle(active ? Color.ink : Color.quiet)
+                        .frame(maxWidth: .infinity, minHeight: 29)
+                        .background { if active { Color.clear.raisedSurface(8) } }.contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityAddTraits(value == item ? .isSelected : [])
             }
-        }.padding(3).background(.primary.opacity(0.068), in: RoundedRectangle(cornerRadius: 10)).animation(
-            reduced ? nil : .easeOut(duration: 0.14), value: value)
+        }.padding(3).well(11).animation(reduced ? nil : .easeOut(duration: 0.14), value: value)
     }
 }
 struct Field: View {
+    @FocusState private var focused: Bool
     let icon: String, label: String
     @Binding var text: String
     init(_ label: String, _ text: Binding<String>, icon: String = "magnifyingglass") {
@@ -156,7 +155,7 @@ struct Field: View {
     var body: some View {
         HStack(spacing: 7) {
             Image(systemName: icon).foregroundStyle(.secondary)
-            TextField(label, text: $text).textFieldStyle(.plain).accessibilityLabel(label)
+            TextField(label, text: $text).focused($focused).textFieldStyle(.plain).accessibilityLabel(label)
             if !text.isEmpty {
                 Button {
                     text = ""
@@ -164,9 +163,7 @@ struct Field: View {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                 }.buttonStyle(.plain).accessibilityLabel("清空")
             }
-        }.padding(.horizontal, 10).frame(height: 34).background(
-            Color.paper.opacity(0.65), in: RoundedRectangle(cornerRadius: 8)
-        ).overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.hairline))
+        }.padding(.horizontal, 11).frame(height: 36).well(focused: focused)
     }
 }
 struct EmptyPanel: View {
@@ -187,45 +184,50 @@ struct EmptyPanel: View {
 struct Trend: View {
     var data: [Double]
     var height: CGFloat = 78
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
         Canvas { ctx, size in
+            let tint: Color = scheme == .dark ? .ice : Color(rgb: 0x00675F)
             let maxY = max(0.001, data.max() ?? 0) * 1.12
             for j in 0...2 {
                 let y = 3 + (size.height - 6) * CGFloat(j) / 2
                 var g = Path()
                 g.move(to: CGPoint(x: 0, y: y))
                 g.addLine(to: CGPoint(x: size.width, y: y))
-                ctx.stroke(g, with: .color(.hairline), style: StrokeStyle(lineWidth: 0.7, dash: [3, 4]))
+                ctx.stroke(
+                    g, with: .color(scheme == .dark ? .white.opacity(0.17) : .black.opacity(0.10)),
+                    style: StrokeStyle(lineWidth: 0.7, dash: [3, 4]))
             }
             guard !data.isEmpty else { return }
-            let step = size.width / CGFloat(max(data.count - 1, 1))
+            let plotWidth = size.width - 6
+            let step = plotWidth / CGFloat(max(data.count - 1, 1))
             var path = Path()
             var end = CGPoint.zero
             for (i, n) in data.enumerated() {
-                let pt = CGPoint(x: CGFloat(i) * step, y: size.height - 3 - (size.height - 6) * CGFloat(n / maxY))
+                let pt = CGPoint(
+                    x: 3 + CGFloat(i) * step, y: size.height - 3 - (size.height - 6) * CGFloat(n / maxY))
                 if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
                 end = pt
             }
             var fill = path
             fill.addLine(to: CGPoint(x: end.x, y: size.height))
-            fill.addLine(to: CGPoint(x: 0, y: size.height))
+            fill.addLine(to: CGPoint(x: 3, y: size.height))
             fill.closeSubpath()
             ctx.fill(
                 fill,
                 with: .linearGradient(
-                    Gradient(colors: [.ocean.opacity(0.18), .ocean.opacity(0.01)]), startPoint: .zero,
+                    Gradient(colors: [tint.opacity(0.24), tint.opacity(0.01)]), startPoint: .zero,
                     endPoint: CGPoint(x: 0, y: size.height)))
             ctx.stroke(
-                path, with: .color(.ocean), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+                path, with: .color(tint), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
             ctx.fill(
-                Path(ellipseIn: CGRect(x: end.x - 3, y: end.y - 3, width: 6, height: 6)), with: .color(.ocean))
+                Path(ellipseIn: CGRect(x: end.x - 3, y: end.y - 3, width: 6, height: 6)), with: .color(tint))
         }.frame(height: height).padding(.horizontal, 3).accessibilityLabel("趋势图，共 \(data.count) 次采样")
     }
 }
 extension View {
     func softBox() -> some View {
-        self.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(
-            Color.subtle, in: RoundedRectangle(cornerRadius: 11))
+        self.padding(17).frame(maxWidth: .infinity, alignment: .leading).frost(15)
     }
     func titleStyle() -> some View { self.font(.system(size: 14, weight: .semibold)) }
 }
@@ -241,66 +243,74 @@ struct Root: View {
     }
     var body: some View {
         HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 10) {
-                    Mark().frame(width: 44, height: 44)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("工具合集").font(.system(size: 17, weight: .semibold))
-                        Text("ToolBar").font(.system(size: 12, weight: .medium)).tracking(0.35).foregroundStyle(
-                            .secondary)
-                    }
-                }.padding(.horizontal, 5).padding(.bottom, 18)
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass")
-                    TextField("查找工具", text: $store.search).textFieldStyle(.plain).focused($finding).onSubmit {
-                        if let first = options.first { open(first) }
-                    }.onExitCommand {
-                        store.search = ""
-                        finding = false
-                    }
-                    Text("⌘K").font(.system(size: 11)).foregroundStyle(.secondary)
-                }.foregroundStyle(.secondary).padding(.horizontal, 9).frame(height: 33).background(
-                    Color.paper.opacity(0.7), in: RoundedRectangle(cornerRadius: 8)
-                ).overlay(RoundedRectangle(cornerRadius: 8).stroke(finding ? Color.ocean : Color.hairline))
-                group("网络", Array(Tool.allCases.prefix(5)))
-                group("系统", [.awake, .resources])
-                if options.isEmpty { Text("未找到工具").foregroundStyle(.secondary).padding(12) }
-                Spacer(minLength: 12)
-                Divider().padding(.horizontal, 6).padding(.bottom, 8)
-                if options.contains(.settings) { nav(.settings) }
-            }.padding(.horizontal, 13).padding(.top, 43).padding(.bottom, 15).frame(width: 202).frame(
-                maxHeight: .infinity
-            ).background(
-                LinearGradient(
-                    colors: [Color.ocean.opacity(0.065), Color.subtle], startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ).background(Color.paper))
-            Rectangle().fill(Color.hairline).frame(width: 1)
+            sidebar
             VStack(spacing: 0) {
-                HStack {
-                    Text(store.selected.rawValue).font(.system(size: 23, weight: .semibold))
+                HStack(spacing: 14) {
+                    Text(store.selected.rawValue).font(.system(size: 24, weight: .semibold))
                     Spacer()
                     accessory
-                }.frame(height: 39).padding(.horizontal, 30).padding(.top, 32).padding(.bottom, 14)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) { page }.frame(
-                        maxWidth: .infinity, alignment: .leading
-                    ).padding(.horizontal, 30).padding(.bottom, 22)
-                }.id(store.selected)
-            }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.paper)
-        }.ignoresSafeArea().font(.system(size: 13)).tint(.ocean).frame(minWidth: 780, minHeight: 625)
+                }.frame(height: 40).padding(.top, 34).padding(.bottom, 7).padding(.horizontal, 26)
+                    .frame(maxWidth: 966)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) { page }
+                            .frame(maxWidth: 914, alignment: .leading)
+                            .padding(.horizontal, 26).padding(.top, 13).padding(.bottom, 20)
+                            .frame(maxWidth: .infinity)
+                    }.id(store.selected).onChange(of: store.showHelp) { _, open in
+                        guard open && store.selected == .remote else { return }
+                        withAnimation(reduced ? nil : .easeOut(duration: 0.18)) {
+                            proxy.scrollTo("downloadEnd", anchor: .bottom)
+                        }
+                    }
+                }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }.background(WorkspaceBackdrop()).ignoresSafeArea()
+            .font(.system(size: 13)).foregroundStyle(Color.ink).tint(.ocean).frame(minWidth: 780, minHeight: 625)
             .background { Button("") { finding = true }.keyboardShortcut("k").hidden() }
             .onReceive(NotificationCenter.default.publisher(for: Notification.Name("FocusToolSearch"))) { _ in
                 finding = true
             }
-            .animation(reduced ? nil : .easeOut(duration: 0.13), value: store.selected)
             .overlay(alignment: .bottom) {
                 if !store.toast.isEmpty {
-                    Text(store.toast).font(.system(size: 13, weight: .medium)).padding(.horizontal, 18).padding(
-                        .vertical, 9
-                    ).background(.regularMaterial, in: Capsule()).shadow(radius: 4).padding(.bottom, 18)
+                    Text(store.toast).font(.system(size: 13, weight: .medium)).padding(.horizontal, 18)
+                        .padding(.vertical, 10).frost(16, floating: true).padding(.bottom, 18)
                 }
             }
+    }
+    var sidebar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Mark().frame(width: 38, height: 38)
+                Text("ToolBar").font(.system(size: 21, weight: .semibold)).tracking(-0.6)
+            }.padding(.leading, 5).padding(.bottom, 20).accessibilityLabel("工具合集 ToolBar")
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .medium))
+                TextField("查找工具", text: $store.search).textFieldStyle(.plain).focused($finding).onSubmit {
+                    if let first = options.first { open(first) }
+                }.onExitCommand {
+                    store.search = ""
+                    finding = false
+                }
+                if store.search.isEmpty {
+                    Text("⌘K").font(.system(size: 11))
+                } else {
+                    Button {
+                        store.search = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                    }.buttonStyle(.plain).accessibilityLabel("清空")
+                }
+            }.foregroundStyle(Color.quiet).padding(.horizontal, 10).frame(height: 33).well(focused: finding)
+            group("网络", Array(Tool.allCases.prefix(5)))
+            group("系统", [.awake, .resources])
+            if options.isEmpty { Text("未找到工具").foregroundStyle(.secondary).padding(12) }
+            Spacer(minLength: 12)
+            Divider().padding(.horizontal, 8).padding(.bottom, 8)
+            if options.contains(.settings) { nav(.settings) }
+        }.padding(.horizontal, 12).padding(.top, 29).padding(.bottom, 12).frame(width: 190)
+            .frame(maxHeight: .infinity).frost(23, floating: true).padding(.vertical, 13).padding(.leading, 13)
+            .animation(reduced ? nil : .easeOut(duration: 0.13), value: store.selected)
     }
     func open(_ t: Tool) {
         store.search = ""
@@ -310,7 +320,7 @@ struct Root: View {
     @ViewBuilder func group(_ title: String, _ tools: [Tool]) -> some View {
         let show = tools.filter { options.contains($0) }
         if !show.isEmpty {
-            Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).padding(.leading, 10)
+            Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.quiet).padding(.leading, 10)
                 .padding(.bottom, 6).padding(.top, 22)
             ForEach(show) { nav($0) }
         }
@@ -320,22 +330,17 @@ struct Root: View {
         return Button {
             open(t)
         } label: {
-            HStack(spacing: 11) {
-                Image(systemName: t.symbol).font(.system(size: 14, weight: .medium)).symbolRenderingMode(
-                    .hierarchical
-                ).foregroundStyle(on ? .white : Color.ocean).frame(width: 27, height: 27).background(
-                    on ? Color(red: 0.025, green: 0.39, blue: 0.61) : Color.ocean.opacity(0.085),
-                    in: RoundedRectangle(cornerRadius: 8))
+            HStack(spacing: 12) {
+                Image(systemName: t.symbol).font(.system(size: 16, weight: on ? .medium : .regular))
+                    .foregroundStyle(on ? Color.ocean : Color.quiet).frame(width: 21)
                 Text(t.rawValue).font(.system(size: 14, weight: on ? .semibold : .regular))
                 Spacer()
                 if (t == .remote && store.limited) || (t == .awake && store.awake) {
                     Circle().fill(Color.ocean).frame(width: 6, height: 6)
                 }
-            }.foregroundStyle(on ? Color.ocean : Color.primary.opacity(0.83)).padding(.horizontal, 11).frame(
-                height: 41
-            ).background(on ? Color.ocean.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 8))
-                .contentShape(Rectangle())
-        }.buttonStyle(.plain).padding(.vertical, 1).accessibilityAddTraits(on ? .isSelected : [])
+            }.padding(.horizontal, 13).frame(height: 40).contentShape(Rectangle())
+        }.buttonStyle(NavigationStyle(active: on)).padding(.vertical, 1)
+            .accessibilityAddTraits(on ? .isSelected : [])
     }
     @ViewBuilder var accessory: some View {
         switch store.selected {
@@ -350,7 +355,7 @@ struct Root: View {
                 Task { await store.loadRoutes() }
             } label: {
                 Image(systemName: "arrow.clockwise")
-            }.help("刷新连接").disabled(store.routeBusy)
+            }.buttonStyle(ActionStyle()).help("刷新连接").accessibilityLabel("刷新连接").disabled(store.routeBusy)
         case .ports:
             Button {
                 store.loadPorts()
@@ -358,7 +363,7 @@ struct Root: View {
                 Label(store.portBusy ? "读取中" : "刷新", systemImage: "arrow.clockwise")
             }.buttonStyle(ActionStyle()).disabled(store.portBusy)
         case .awake: Tag(store.awake ? "保持唤醒" : "已关闭", store.awake ? .ocean : .secondary)
-        case .speed: Tag(store.speedBusy ? store.speedStatus : "手动测速", store.speedBusy ? .ocean : .secondary)
+        case .speed: if store.speedBusy { Tag(store.speedStatus) }
         case .resources: Tag("实时采样")
         case .settings:
             Text("ToolBar   " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "开发版"))
@@ -375,6 +380,20 @@ struct Root: View {
         case .awake: AwakePage(store: store)
         case .resources: ResourcePage(store: store)
         case .settings: SettingsPage(store: store)
+        }
+    }
+}
+
+private struct NavigationStyle: ButtonStyle {
+    let active: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.background {
+            if active {
+                Color.clear.raisedSurface(12)
+                    .overlay(alignment: .leading) { Capsule().fill(Color.ocean).frame(width: 3, height: 15) }
+            } else if configuration.isPressed {
+                RoundedRectangle(cornerRadius: 12).fill(Color.subtle)
+            }
         }
     }
 }

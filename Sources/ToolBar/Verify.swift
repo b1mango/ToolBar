@@ -5,7 +5,7 @@ import ToolBarCore
 extension AppDelegate {
     func verifyUI() async {
         let base = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent(
-            "artifacts/views")
+            "artifacts/v12-views")
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         func snapshot(_ view: NSView, _ name: String) {
             view.layoutSubtreeIfNeeded()
@@ -23,11 +23,20 @@ extension AppDelegate {
         store.visible = true
         w.setFrameOrigin(NSPoint(x: -8000, y: -8000))
         w.orderBack(nil)
+        precondition(w.isOpaque, "The main window must shield desktop contents")
+        let regular = NSSize(width: 904, height: 694)
+        let small = NSSize(width: 780, height: 625)
+        func capture(_ name: String, _ theme: String, size: NSSize) async {
+            store.theme = theme
+            w.setContentSize(size)
+            try? await Task.sleep(for: .milliseconds(285))
+            snapshot(w.contentView!, name)
+        }
         let tools: [Tool] = [.remote, .diagnosis, .proxy, .speed, .ports, .awake, .resources, .settings]
         for (n, t) in tools.enumerated() {
             store.theme = n % 2 == 0 ? "浅色" : "深色"
             store.selected = t
-            w.setContentSize(n % 2 == 0 ? NSSize(width: 904, height: 694) : NSSize(width: 780, height: 625))
+            w.setContentSize(n % 2 == 0 ? regular : small)
             if t == .proxy { store.routeQuery = "" }
             if t == .ports { store.portQuery = "7897" }
             try? await Task.sleep(for: .milliseconds(t == .resources || t == .remote ? 1950 : 440))
@@ -41,6 +50,41 @@ extension AppDelegate {
                     "service", store.service.ready)
             }
             snapshot(w.contentView!, "page-\(n)")
+            if t != .proxy {
+                await capture("alternate-\(n)", n % 2 == 0 ? "深色" : "浅色", size: n % 2 == 0 ? small : regular)
+            }
+            if t == .awake {
+                store.setAwake(true)
+                precondition(store.lease.active && store.awakeUntil != nil)
+                await capture("awake-timer", "深色", size: small)
+                store.setAwake(false)
+                precondition(!store.lease.active)
+            }
+            if t == .diagnosis {
+                var demo = Diagnosis()
+                demo.dnsHost = "example.org"
+                demo.dns = "192.0.2.4 · 12 ms"
+                demo.directIP = "192.0.2.1"
+                demo.proxyIP = "198.51.100.3"
+                demo.probes = [
+                    Probe(title: "本地网关", target: "192.0.2.1", sent: 6, replies: [1, 1.2, 2, 1.6, 1.2, 1.7]),
+                    Probe(title: "公网 Ping A", target: "192.0.2.2", sent: 6, replies: [12, 45, 17]),
+                    Probe(title: "公网 UDP A", target: "198.51.100.2", sent: 6, replies: []),
+                ]
+                store.reports = [demo]
+                await capture("diagnosis-example", "深色", size: small)
+                store.reports = []
+            }
+            if t == .speed {
+                var demo = SpeedResult()
+                demo.target = "example.org"
+                demo.down = 1234.5
+                demo.up = 48.2
+                demo.route = "直连"
+                store.results = [demo]
+                await capture("speed-example", "浅色", size: small)
+                store.results = []
+            }
             if t == .proxy {
                 store.autoRefresh = false
                 store.expandedRoute = store.routing.groups(for: "", filter: .all, byHost: false).first?.id
@@ -48,6 +92,10 @@ extension AppDelegate {
                 snapshot(w.contentView!, "proxy-expanded")
                 // Keep a shareable view with synthetic data separate from the private live snapshots.
                 let original = store.routing
+                let error = store.routeError
+                let timestamp = store.routeTime
+                store.routeError = ""
+                store.routeTime = Date()
                 store.routing.routes = [
                     RouteInfo(
                         id: "1", host: "developer.apple.com", process: "Safari", proto: "TCP",
@@ -73,7 +121,12 @@ extension AppDelegate {
                 store.expandedRoute = "app/Google Chrome"
                 try? await Task.sleep(for: .milliseconds(200))
                 snapshot(w.contentView!, "proxy-example")
+                await capture("proxy-example-dark", "深色", size: small)
+                store.expandedRoute = nil
+                await capture("proxy-list-example", "浅色", size: regular)
                 store.routing = original
+                store.routeTime = timestamp
+                store.routeError = error
                 store.theme = "深色"
                 w.setContentSize(NSSize(width: 780, height: 625))
                 store.routeByHost = true
@@ -87,10 +140,18 @@ extension AppDelegate {
         store.theme = "深色"
         store.selected = .remote
         store.mode = .smart
+        await capture("remote-dark", "深色", size: regular)
+        await capture("remote-light", "浅色", size: regular)
+        await capture("remote-large", "深色", size: .init(width: 1380, height: 870))
+        w.setContentSize(small)
         store.showHelp = true
         try? await Task.sleep(for: .milliseconds(350))
         snapshot(w.contentView!, "remote-min")
+        store.showHelp = false
+        store.mode = .off
+        await capture("remote-off", "浅色", size: small)
         store.mode = .smart
+        store.theme = "深色"
         let v = NSHostingView(rootView: QuickPanel(store: store))
         let tmp = NSWindow(
             contentRect: .init(origin: .zero, size: v.fittingSize), styleMask: [.borderless], backing: .buffered,
@@ -100,6 +161,34 @@ extension AppDelegate {
         tmp.orderBack(nil)
         try? await Task.sleep(for: .milliseconds(200))
         snapshot(v, "menu")
+        store.theme = "浅色"
+        try? await Task.sleep(for: .milliseconds(225))
+        snapshot(v, "menu-light")
+        tmp.orderOut(nil)
+        // Exercise an active session without a live policy loop, authorization or a network probe.
+        let fixture = Store(store.prefs)
+        fixture.initialized = true
+        fixture.service = ShaperStatus("ok 8000 2")
+        fixture.policy.observe(.external, now: 10)
+        fixture.uu.running = true
+        fixture.uu.rate = 5_400_000
+        fixture.uu.interfaceRate = 6_310_000
+        fixture.backgroundRates = [1_900_000, 1_880_000, 1_720_000, 990_000, 910_000]
+        fixture.recentHealth = [
+            Probe(title: "公网 UDP A", target: "192.0.2.1", sent: 4, replies: [23, 30]),
+            Probe(title: "公网 UDP B", target: "192.0.2.2", sent: 4, replies: [18, 19, 23]),
+        ]
+        fixture.policy.update(congested: true, pressure: true)
+        fixture.policy.update(congested: true, pressure: true)
+        precondition(!fixture.running && fixture.cap == fixture.liveLimit && fixture.state == "自动降速")
+        store.theme = "深色"
+        tmp.contentView = NSHostingView(rootView: Root(store: fixture))
+        tmp.setContentSize(small)
+        tmp.makeFirstResponder(nil)
+        tmp.orderBack(nil)
+        try? await Task.sleep(for: .milliseconds(240))
+        snapshot(tmp.contentView!, "remote-active-example")
+        tmp.orderOut(nil)
         store.setAwake(true)
         precondition(store.lease.active)
         store.setAwake(false)

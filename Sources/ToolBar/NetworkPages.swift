@@ -33,7 +33,7 @@ struct DiagnosisPage: View {
                     }
                 }.fixedSize()
             }
-            VStack(spacing: 7) {
+            VStack(spacing: 9) {
                 HStack {
                     Text("探测目标")
                     Spacer()
@@ -73,8 +73,7 @@ struct DiagnosisPage: View {
                         }
                     }
                 }
-            }
-            Divider()
+            }.softBox()
             VStack(spacing: 2) {
                 KeyValue("DNS · " + report.dnsHost, report.dns)
                 KeyValue("直连出口 IP", report.directIP)
@@ -82,13 +81,46 @@ struct DiagnosisPage: View {
             }
             Hint(store.diagnosisHint)
         } else if !store.diagBusy {
-            EmptyPanel("waveform.path.ecg", "检查从本机到公网的连接", "一次测量网关、两个公网目标和指定对端，记录丢包、延迟、抖动、DNS 与出口 IP。")
+            Instrument {
+                VStack(spacing: 22) {
+                    HStack(spacing: 5) {
+                        hop("laptopcomputer", "本机")
+                        link
+                        hop("wifi.router", "网关")
+                        link
+                        hop("globe", "公网")
+                        if !store.peer.isEmpty {
+                            link
+                            hop("desktopcomputer", "指定对端")
+                        }
+                    }.padding(.horizontal, 6)
+                    Rectangle().fill(.white.opacity(0.14)).frame(height: 1)
+                    Text("每个目标探测 6 次，记录延迟、抖动和未回复率，同时查询 DNS 和出口 IP。")
+                        .foregroundStyle(.white.opacity(0.8)).font(.system(size: 12)).lineSpacing(3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
             VStack(alignment: .leading, spacing: 7) {
-                Text("如何判断卡顿来源").titleStyle()
-                Hint("在同一网络分别记录下载繁忙和暂停时的结果。网关正常而公网异常时，优先检查出口拥塞。每项探测 6 次，部分网络会限制 Ping 或外部 DNS。")
+                Text("定位卡顿").titleStyle()
+                Hint("分别在下载中和暂停下载后测一次。若网关稳定，只有公网延迟升高，优先检查出口拥塞。")
             }.softBox()
         }
-        Hint("公网对照 Ping 与 UDP DNS 请求。UDP 未回复率仅反映这两个目标，UU 画面丢包以远控面板为准。")
+        Hint("部分网络会限制 Ping 或外部 DNS。UDP 未回复率仅反映探测目标，UU 画面丢包请看远控面板。")
+    }
+    func hop(_ symbol: String, _ name: String) -> some View {
+        VStack(spacing: 11) {
+            Image(systemName: symbol).font(.system(size: 28, weight: .light)).foregroundStyle(Color.ice).frame(
+                height: 34)
+            Text(name).fontWeight(.medium)
+        }.frame(width: 72)
+    }
+    var link: some View {
+        Rectangle().fill(
+            LinearGradient(
+                colors: [.ice.opacity(0.16), .ice.opacity(0.76), .ice.opacity(0.16)], startPoint: .leading,
+                endPoint: .trailing)
+        )
+        .frame(height: 1).offset(y: -13)
     }
 }
 struct SpeedPage: View {
@@ -113,31 +145,30 @@ struct SpeedPage: View {
                 "Cloudflare · 固定下载 10 MB、上传 4 MB，计入建连耗时。"
                     + (store.speedKind == .proxy ? "经本机 Clash 7897，出口取决于当前规则。" : "绕过系统代理，仍受 VPN 或 TUN 路由影响。"))
         }
-        Divider()
-        HStack {
-            Stat("下载", r?.down.map { decimal($0) } ?? "待测", r?.down == nil ? "" : "Mbps").frame(
-                maxWidth: .infinity, alignment: .leading)
-            Stat("上传", r?.up.map { decimal($0) } ?? "待测", r?.up == nil ? "" : "Mbps", highlight: false).frame(
-                maxWidth: .infinity, alignment: .leading)
-        }.padding(.vertical, 6)
-        if store.speedBusy { ProgressView().progressViewStyle(.linear) }
-        if let r {
-            Hint(timeLabel(r.date) + "  ·  " + r.route)
-            Hint(r.warning, error: true)
-        }
-        if !store.speedError.isEmpty { Hint(store.speedError, error: true) }
-        HStack {
-            Button(store.speedBusy ? "停止测速" : "开始测速") {
-                if store.speedBusy {
-                    store.speedJob?.cancel()
-                } else if store.policy.active {
-                    store.speedConfirm = true
-                } else {
-                    store.startSpeed()
+        Instrument {
+            VStack(alignment: .leading, spacing: 20) {
+                HStack(spacing: 24) {
+                    Stat("下载", r?.down.map { decimal($0) } ?? "—", "Mbps").frame(
+                        maxWidth: .infinity, alignment: .leading)
+                    Rectangle().fill(.white.opacity(0.16)).frame(width: 1, height: 52)
+                    Stat("上传", r?.up.map { decimal($0) } ?? "—", "Mbps", highlight: false).frame(
+                        maxWidth: .infinity, alignment: .leading)
                 }
-            }.buttonStyle(ActionStyle(filled: true))
-            Spacer()
-            Hint("测速会短时占用带宽")
+                if store.speedBusy { ProgressView().progressViewStyle(.linear) }
+                HStack {
+                    Button(store.speedBusy ? "停止测速" : "开始测速") {
+                        if store.speedBusy {
+                            store.speedJob?.cancel()
+                        } else if store.policy.active {
+                            store.speedConfirm = true
+                        } else {
+                            store.startSpeed()
+                        }
+                    }.buttonStyle(ActionStyle(filled: true))
+                    Spacer()
+                    Text("测速会短时占用带宽").font(.system(size: 12)).foregroundStyle(.white.opacity(0.74))
+                }
+            }
         }
         .alert("UU 正在远控", isPresented: $store.speedConfirm) {
             Button("取消", role: .cancel) {}
@@ -145,10 +176,14 @@ struct SpeedPage: View {
         } message: {
             Text("主动测速可能导致短时卡顿。")
         }
-        Divider()
+        if let r {
+            Hint(timeLabel(r.date) + "  ·  " + r.route)
+            Hint(r.warning, error: true)
+        }
+        if !store.speedError.isEmpty { Hint(store.speedError, error: true) }
         Text("测速历史").titleStyle()
         if store.results.isEmpty {
-            EmptyPanel("gauge.with.dots.needle.67percent", "暂无测速记录", "切换直连和代理进行同条件测试，结果将按时间保存在这里。")
+            Hint("暂无记录。测速后，可以在这里对比不同线路的上传和下载速度。")
         } else {
             ForEach(store.results) { s in
                 HStack(spacing: 12) {
@@ -195,25 +230,26 @@ struct PortPage: View {
                             Image(systemName: store.expanded == row.id ? "chevron.down" : "chevron.right").font(
                                 .system(size: 10)
                             ).foregroundStyle(.secondary)
-                        }.frame(height: 40).contentShape(Rectangle())
+                        }.frame(height: 46).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                     if store.expanded == row.id {
                         VStack(alignment: .leading, spacing: 7) {
                             KeyValue("PID · \(row.pid)", row.app)
                             Hint(row.path.isEmpty ? "系统未提供进程路径" : row.path)
                             HStack {
-                                Button("复制 PID") { store.copy(String(row.pid)) }
+                                Button("复制 PID") { store.copy(String(row.pid)) }.buttonStyle(ActionStyle())
                                 Spacer()
                                 Button("查询代理线路  ›") {
                                     store.routeQuery = row.name
                                     store.selected = .proxy
-                                }.buttonStyle(.link)
+                                }.buttonStyle(.plain).foregroundStyle(Color.ocean)
                             }
-                        }.softBox().padding(.bottom, 10)
+                        }.padding(12).background(Color.subtle, in: RoundedRectangle(cornerRadius: 10)).padding(
+                            .bottom, 10)
                     }
-                    Divider()
+                    if row.id != rows.last?.id { Divider() }
                 }
-            }
+            }.padding(.horizontal, 16).padding(.vertical, 4).frost(16)
         }
     }
 }

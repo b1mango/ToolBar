@@ -25,9 +25,9 @@ struct ProxyPage: View {
         let routing = store.routing
         let q = Routing.lookupKey(store.routeQuery)
         let groups = routing.groups(for: q, filter: store.routeFilter, byHost: store.routeByHost)
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                Field("搜索应用、域名或节点", $store.routeQuery)
+                Field("搜索应用、域名或出口", $store.routeQuery)
                 Modes([false, true], $store.routeByHost) { $0 ? "域名" : "应用" }.frame(width: 136)
             }
             if !store.routeError.isEmpty {
@@ -98,20 +98,27 @@ struct ProxyPage: View {
                             Text((store.routeByHost ? "域名" : "应用") + "  \(groups.count)").frame(
                                 maxWidth: .infinity, alignment: .leading)
                             Text("实际出口").frame(maxWidth: .infinity, alignment: .leading)
-                            Text("连接").frame(width: 38, alignment: .trailing)
-                            Text("已下载").frame(width: 78, alignment: .trailing)
+                            Text("连接数").frame(width: 46, alignment: .trailing)
                             Color.clear.frame(width: 12, height: 1)
                         }.font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).padding(
                             .horizontal, 12
-                        ).frame(height: 34).background(Color.subtle, in: RoundedRectangle(cornerRadius: 8))
-                        LazyVStack(spacing: 0) { ForEach(groups) { group in row(group) } }
-                    }
+                        ).frame(height: 35)
+                        Divider()
+                        LazyVStack(spacing: 0) {
+                            ForEach(groups) { group in
+                                row(group)
+                                if group.id != groups.last?.id { Divider().padding(.leading, 46) }
+                            }
+                        }
+                    }.padding(.horizontal, 5).padding(.vertical, 4).frost(17)
                 }
             }
         }
     }
     func row(_ group: RouteGroup) -> some View {
         let open = store.expandedRoute == group.id
+        let exits = group.exits
+        let label = exits.count > 1 ? "\(exits.count) 条线路" : exits.first ?? "未知"
         return VStack(alignment: .leading, spacing: 0) {
             Button {
                 store.expandedRoute = open ? nil : group.id
@@ -131,54 +138,63 @@ struct ProxyPage: View {
                         ).truncationMode(.middle).help(group.title)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                     HStack(spacing: 6) {
-                        Image(systemName: group.direct ? "arrow.up.right" : "arrow.triangle.branch").font(
-                            .system(size: 11, weight: .medium)
-                        ).foregroundStyle(group.direct ? Color.secondary : Color.ocean)
-                        Text(group.exits.count > 1 ? "\(group.exits.count) 条线路" : group.exits.first ?? "未知").font(
-                            .system(size: 12)
-                        ).foregroundStyle(group.direct ? Color.secondary : Color.primary).lineLimit(2)
-                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    }.frame(maxWidth: .infinity, alignment: .leading).help(group.exits.joined(separator: "\n"))
-                    Text(String(group.items.count)).frame(width: 38, alignment: .trailing).foregroundStyle(
-                        .secondary)
-                    Text(bytes(Double(group.bytes))).frame(width: 78, alignment: .trailing)
+                        Image(systemName: group.direct ? "arrow.up.right" : "arrow.triangle.branch")
+                            .font(.system(size: 12, weight: .medium))
+                        Text(label).font(.system(size: 13)).foregroundStyle(Color.ink).truncationMode(.middle)
+                    }.foregroundStyle(group.direct ? Color.quiet : Color.ocean)
+                        .frame(maxWidth: .infinity, alignment: .leading).help(exits.joined(separator: "\n"))
+                    Text(String(group.items.count)).frame(width: 46, alignment: .trailing).foregroundStyle(
+                        Color.quiet)
                     Image(systemName: open ? "chevron.down" : "chevron.right").font(
                         .system(size: 10, weight: .medium)
                     ).foregroundStyle(.secondary).frame(width: 12)
-                }.lineLimit(1).monospacedDigit().padding(.horizontal, 12).frame(height: 50).contentShape(
+                }.lineLimit(1).monospacedDigit().padding(.horizontal, 12).frame(height: 47).contentShape(
                     Rectangle()
                 ).background(
-                    open ? Color.ocean.opacity(0.075) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+                    open ? Color.ocean.opacity(0.10) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
             }.buttonStyle(.plain).accessibilityHint(open ? "收起明细" : "展开线路明细")
             if open {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(group.lines) { line in
-                        if let item = line.rows.first {
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack {
-                                    Text(group.byHost ? item.app : item.host).fontWeight(.medium).textSelection(
-                                        .enabled)
-                                    Spacer()
-                                    Text(line.protocols + "  ·  " + String(line.rows.count) + " 条")
-                                        .foregroundStyle(.secondary).font(.system(size: 12))
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .firstTextBaseline) {
+                        if group.byHost || group.title != group.items.first?.label {
+                            Text(group.title).fontWeight(.medium).textSelection(.enabled).fixedSize(
+                                horizontal: false, vertical: true)
+                        } else {
+                            Text("访问 \(group.targets.count) 个目标").foregroundStyle(Color.quiet)
+                        }
+                        Spacer(minLength: 8)
+                        Text("已下载  " + bytes(Double(group.bytes))).monospacedDigit().foregroundStyle(Color.quiet)
+                            .fixedSize()
+                    }
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(group.lines) { line in
+                            if let item = line.rows.first {
+                                Divider()
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack(alignment: .firstTextBaseline) {
+                                        Text(group.byHost ? item.label : item.host).fontWeight(.medium)
+                                            .textSelection(.enabled)
+                                        Spacer(minLength: 8)
+                                        Text(
+                                            line.protocols + "   ·   " + String(line.rows.count) + " 条   ·   "
+                                                + bytes(Double(line.bytes))
+                                        )
+                                        .foregroundStyle(Color.quiet).font(.system(size: 12)).monospacedDigit()
+                                        .fixedSize()
+                                    }
+                                    Text(item.route).foregroundStyle(Color.ocean).textSelection(.enabled)
+                                    Hint(
+                                        [item.process == item.app ? "" : item.process, item.rule].filter {
+                                            !$0.isEmpty
+                                        }.joined(separator: "   ·   "))
+                                }.fixedSize(horizontal: false, vertical: true).padding(.vertical, 11).contextMenu {
+                                    Button("复制域名") { store.copy(item.host) }
+                                    Button("复制线路") { store.copy(item.route) }
                                 }
-                                Text(item.route).foregroundStyle(Color.ocean).textSelection(.enabled).font(
-                                    .system(size: 12))
-                                Hint(
-                                    [
-                                        item.process == item.app ? "" : item.process, item.rule,
-                                        bytes(Double(line.bytes)),
-                                    ].filter { !$0.isEmpty }.joined(separator: "   ·   "))
-                            }.padding(.vertical, 12).contextMenu {
-                                Button("复制域名") { store.copy(item.host) }
-                                Button("复制线路") { store.copy(item.route) }
                             }
-                            Divider()
                         }
                     }
-                }.padding(.leading, 44).padding(.trailing, 12)
-            } else {
-                Divider().padding(.leading, 46)
+                }.padding(.top, 12).padding(.leading, 45).padding(.trailing, 16)
             }
         }
     }

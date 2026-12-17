@@ -86,6 +86,7 @@ enum Tool: String, CaseIterable, Identifiable {
             updateLimit()
         }
     }
+    static let limits = [0.5, 1, 1.5, 2, 3, 4, 6, 8]
     var limit = 2.0 {
         didSet {
             prefs.set(limit, forKey: "limit")
@@ -196,7 +197,7 @@ enum Tool: String, CaseIterable, Identifiable {
         selected = Tool(rawValue: prefs.string(forKey: "selected") ?? "") ?? .remote
         mode = LimitMode(rawValue: prefs.string(forKey: "mode") ?? "") ?? .smart
         let saved = prefs.double(forKey: "limit")
-        limit = [0.5, 1, 1.5, 2, 3, 4, 6, 8].contains(saved) ? saved : 2
+        limit = Self.limits.contains(saved) ? saved : 2
         theme = prefs.string(forKey: "theme") ?? "跟随系统"
         historyEnabled = prefs.object(forKey: "saveHistory") as? Bool ?? true
         if let data = prefs.data(forKey: "diagnosis") {

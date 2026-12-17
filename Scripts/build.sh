@@ -18,5 +18,7 @@ iconutil -c icns -o "$app/Contents/Resources/AppIcon.icns" artifacts/AppIcon.ico
 plutil -lint "$app/Contents/Info.plist"
 codesign --force --sign - --options runtime --timestamp=none "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
-/usr/bin/ditto -c -k --sequesterRsrc --keepParent "$app" dist/ToolBar-1.1.0-mac-arm64.zip
-shasum -a 256 dist/ToolBar-1.1.0-mac-arm64.zip
+version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
+archive="dist/ToolBar-$version-mac-$(uname -m).zip"
+/usr/bin/ditto -c -k --sequesterRsrc --keepParent "$app" "$archive"
+shasum -a 256 "$archive"
