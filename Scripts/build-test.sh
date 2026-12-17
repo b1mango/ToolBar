@@ -41,4 +41,9 @@ done
 mv -n "$app" "$dest"
 [[ ! -d "$app" ]]
 codesign --verify --deep --strict --verbose=2 "$dest"
+if [[ "$destination_dir" -ef "$HOME/Desktop" ]]; then
+    # FinderInfo is incompatible with --strict. Keep the signed Contents intact.
+    /usr/bin/swift Scripts/SetTestIcon.swift "$dest"
+    codesign --verify --deep --verbose=2 "$dest"
+fi
 printf '%s\n' "$dest"
