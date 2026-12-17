@@ -53,8 +53,13 @@ struct AutopilotPage: View {
     var body: some View {
         status
         HStack(spacing: 14) {
-            DatePicker("截止", selection: $store.hostingTime, displayedComponents: .hourAndMinute)
-                .fixedSize()
+            HStack(spacing: 8) {
+                Text("截止")
+                HStack(spacing: 6) {
+                    Image(systemName: "clock").foregroundStyle(Color.ocean).accessibilityHidden(true)
+                    DeadlinePicker(time: $store.hostingTime).fixedSize()
+                }.padding(.horizontal, 10).frame(height: 30).well()
+            }
             Menu {
                 Picker("执行偏好", selection: $store.hostingStyle) {
                     ForEach(["均衡", "省额度", "质量优先", "赶进度"], id: \.self) { Text($0) }
@@ -146,5 +151,43 @@ struct AutopilotPage: View {
                 .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }.padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).frost(16)
+    }
+}
+
+// Leave the field transparent so the shared control surface handles both appearances.
+private struct DeadlinePicker: NSViewRepresentable {
+    @Binding var time: Date
+
+    final class Coordinator: NSObject {
+        var time: Binding<Date>
+        init(_ time: Binding<Date>) { self.time = time }
+
+        @objc func changed(_ picker: NSDatePicker) {
+            time.wrappedValue = picker.dateValue
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator($time) }
+
+    func makeNSView(context: Context) -> NSDatePicker {
+        let picker = NSDatePicker()
+        picker.datePickerStyle = .textFieldAndStepper
+        picker.datePickerElements = .hourMinute
+        picker.isBezeled = false
+        picker.isBordered = false
+        picker.drawsBackground = false
+        picker.backgroundColor = .clear
+        picker.textColor = .labelColor
+        picker.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
+        picker.setAccessibilityLabel("截止时间")
+        picker.dateValue = time
+        picker.target = context.coordinator
+        picker.action = #selector(Coordinator.changed(_:))
+        return picker
+    }
+
+    func updateNSView(_ picker: NSDatePicker, context: Context) {
+        context.coordinator.time = $time
+        if picker.dateValue != time { picker.dateValue = time }
     }
 }
