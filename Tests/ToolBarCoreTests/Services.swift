@@ -24,6 +24,10 @@ func testServices() async throws {
         "processes", f.processes.count, "CPU", f.host.cpu, "mem", f.host.mem, "disk", f.host.diskAvailable, "rx",
         f.host.rx)
     precondition(f.processes.count > 5 && f.host.mem > 0 && f.host.cpu >= 0 && f.host.cpu <= 100)
+    let hostOnly = await m.sample(includeNetwork: false, processes: false)
+    precondition(hostOnly.processes.isEmpty && hostOnly.host.mem > 0)
+    let next = await m.sample(includeNetwork: false)
+    precondition(next.processes.count > 5 && next.processes.allSatisfy { $0.cpu >= 0 && $0.net == 0 })
     let ports = await LocalPorts.scan()
     print("listeners", ports.count, "Clash", ports.filter { $0.port == 7897 }.map(\.name))
     let local = try await Diagnostics.ping("127.0.0.1", title: "loopback", count: 3)

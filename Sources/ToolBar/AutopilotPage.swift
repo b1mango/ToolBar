@@ -61,15 +61,25 @@ struct AutopilotPage: View {
                 }.padding(.horizontal, 10).frame(height: 30).well()
             }
             Menu {
-                Picker("执行偏好", selection: $store.hostingStyle) {
-                    ForEach(["均衡", "省额度", "质量优先", "赶进度"], id: \.self) { Text($0) }
+                ForEach(["均衡", "省额度", "质量优先", "赶进度"], id: \.self) { option in
+                    Button {
+                        store.hostingStyle = option
+                    } label: {
+                        if store.hostingStyle == option {
+                            Label(option, systemImage: "checkmark")
+                        } else {
+                            Text(option)
+                        }
+                    }
                 }
             } label: {
                 HStack(spacing: 6) {
                     Text(store.hostingStyle)
                     Image(systemName: "chevron.down").font(.caption)
                 }.padding(.horizontal, 10).frame(height: 28).well()
-            }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("执行偏好")
+            }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("执行偏好").accessibilityLabel(
+                "执行偏好"
+            ).accessibilityValue(store.hostingStyle)
             Spacer(minLength: 0)
             Toggle("允许 Windows", isOn: $store.allowsWindows).toggleStyle(.switch).controlSize(.small)
         }.padding(.horizontal, 4)

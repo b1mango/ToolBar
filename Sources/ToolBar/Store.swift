@@ -69,7 +69,13 @@ enum Tool: String, CaseIterable, Identifiable {
         }
     }
     var visible = false { didSet { if visible != oldValue { refreshPage() } } }
-    var popOpen = false
+    var popOpen = false {
+        didSet { if oldValue != popOpen { updateSampling() } }
+    }
+    @ObservationIgnored var sampling: Task<Void, Never>?
+    private enum SamplingMode { case idle, panel, ranking, network }
+    @ObservationIgnored private var samplingMode: SamplingMode?
+    @ObservationIgnored private var lastSample = 0.0
     var search = ""
     var toast = ""
     var autopilot: AutopilotPanel?
@@ -193,7 +199,9 @@ enum Tool: String, CaseIterable, Identifiable {
     var powerError = ""
     var frame = ResourceFrame()
     var samples: [HostSample] = []
-    var metric = 0
+    var metric = 0 {
+        didSet { if oldValue != metric { updateSampling() } }
+    }
     var login = false
     var loginError = ""
     var diagnosisHint: String {
@@ -261,6 +269,7 @@ enum Tool: String, CaseIterable, Identifiable {
     func begin() {
         guard !running else { return }
         running = true
+        updateSampling()
         updateLimit()
         checkLogin()
         watch = Task { [weak self] in
@@ -282,7 +291,7 @@ enum Tool: String, CaseIterable, Identifiable {
                     recentHealth = []
                 }
                 let quick =
-                    policy.active || value.udp || mode == .fixed || popOpen
+                    policy.active || value.udp || mode == .fixed
                     || (visible && selected == .remote)
                 let seconds = quick ? 1.0 : (value.running ? 2.0 : 4.0)
                 try? await Task.sleep(for: .seconds(seconds))
@@ -349,24 +358,52 @@ enum Tool: String, CaseIterable, Identifiable {
         }
         updateIcon?()
     }
+    // One history across the popover and the main window. Warm up a pair
+    // of process readings once. Offscreen, collect host counters only.
+    private func updateSampling() {
+        guard running else { return }
+        let detail = visible && selected == .resources
+        let mode: SamplingMode = detail ? (metric == 3 ? .network : .ranking) : (popOpen ? .panel : .idle)
+        guard mode != samplingMode else { return }
+        samplingMode = mode
+        sampling?.cancel()
+        sampling = Task(priority: .utility) { [weak self] in
+            var first = true
+            while let self, !Task.isCancelled {
+                let age = ProcessInfo.processInfo.systemUptime - lastSample
+                if age < 0.16 {
+                    try? await Task.sleep(for: .seconds(0.16 - age))
+                    if Task.isCancelled { return }
+                }
+                let full = detail || samples.count < 2
+                let value = await sampler.sample(includeNetwork: mode == .network, processes: full)
+                if Task.isCancelled { return }
+                lastSample = ProcessInfo.processInfo.systemUptime
+                if full { frame = value } else { frame.host = value.host }
+                if samples.count == 60 { samples.removeFirst() }
+                samples.append(value.host)
+                let interval: Double
+                if samples.count < 2 || (first && detail) {
+                    interval = 0.22
+                } else {
+                    switch mode {
+                    case .idle: interval = 6
+                    case .panel: interval = 1
+                    case .ranking, .network: interval = 1.5
+                    }
+                }
+                first = false
+                try? await Task.sleep(for: .seconds(interval), tolerance: .milliseconds(interval == 6 ? 800 : 40))
+            }
+        }
+    }
+
     func refreshPage() {
+        updateSampling()
         monitor?.cancel()
         monitor = nil
         guard visible else { return }
-        if selected == .resources {
-            samples = []
-            frame = ResourceFrame()
-            monitor = Task {
-                await sampler.reset()
-                while !Task.isCancelled {
-                    let value = await sampler.sample(includeNetwork: metric == 3)
-                    if Task.isCancelled { return }
-                    frame = value
-                    samples = Array((samples + [value.host]).suffix(60))
-                    try? await Task.sleep(for: .seconds(1.5))
-                }
-            }
-        } else if selected == .proxy {
+        if selected == .proxy {
             monitor = Task {
                 while !Task.isCancelled {
                     if autoRefresh || routeTime == nil { await loadRoutes() }
@@ -532,7 +569,10 @@ enum Tool: String, CaseIterable, Identifiable {
     }
     func shutdown() {
         running = false
-        for job in [watch, healthJob, monitor, awakeJob, diagJob, speedJob, copyJob, downloadJob] { job?.cancel() }
+        samplingMode = nil
+        for job in [watch, healthJob, monitor, sampling, awakeJob, diagJob, speedJob, copyJob, downloadJob] {
+            job?.cancel()
+        }
         lease.stop()
         if initialized || generation > 0 { limiter.stop() }
     }

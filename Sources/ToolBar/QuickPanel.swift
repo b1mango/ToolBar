@@ -6,41 +6,34 @@ struct QuickPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 12) {
+            let host = store.frame.host
+            let ready = store.samples.count > 1
+            VStack(spacing: 8) {
                 Button {
-                    store.show?(.remote)
+                    store.show?(.resources)
                 } label: {
                     HStack(spacing: 8) {
-                        Mark().frame(width: 26, height: 26)
-                        Text("远控优先").font(.system(size: 15, weight: .semibold))
+                        Mark().frame(width: 24, height: 24)
+                        Text("资源监控").font(.system(size: 15, weight: .semibold))
                         Spacer()
-                        Tag(store.state, store.indicator)
-                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .medium))
+                        Text("查看进程").font(.system(size: 12)).foregroundStyle(Color.quiet)
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(Color.quiet)
-                    }.frame(height: 34).padding(.horizontal, 6)
-                }.buttonStyle(CommandStyle()).padding(.horizontal, -6).help("打开远控优先").accessibilityLabel(
-                    "远控优先，" + store.state)
-                HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("其他应用下行估算").font(.system(size: 12)).foregroundStyle(Color.quiet)
-                        Text(store.otherDownload).font(.system(size: 20, weight: .medium)).monospacedDigit()
-                    }.frame(width: 118, alignment: .leading)
-                    Trend(data: Array(store.backgroundRates.suffix(22)), height: 28, compact: true)
-                        .frame(maxWidth: .infinity).accessibilityHidden(true)
-                    VStack(alignment: .trailing, spacing: 5) {
-                        Text(store.limitTitle).font(.system(size: 12)).foregroundStyle(Color.quiet)
-                        Text(store.limitText).font(.system(size: 15, weight: .medium)).monospacedDigit()
-                    }.frame(width: 82, alignment: .trailing)
-                }.lineLimit(1).minimumScaleFactor(0.78)
-                Modes(LimitMode.allCases, $store.mode, label: "限速模式") { $0.rawValue }
-                if store.needsInstall {
-                    Button("打开远控优先并授权") { store.show?(.remote) }.buttonStyle(.link)
-                } else if store.previewingLimit {
-                    Text("预览设置不会改变系统限速").font(.system(size: 12)).foregroundStyle(Color.quiet)
-                } else {
-                    Hint(store.explanation, error: store.initialized && !store.operational)
+                    }.padding(.horizontal, 6).frame(height: 32)
+                }.buttonStyle(CommandStyle())
+                HStack(spacing: 8) {
+                    metric(0, "CPU", "cpu", ready ? decimal(host.cpu) + "%" : "—", store.samples.map(\.cpu))
+                    metric(
+                        1, "内存", "memorychip", host.mem > 0 ? decimal(host.mem / 1_073_741_824) + " GiB" : "—",
+                        store.samples.map(\.mem))
                 }
-            }.padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 14)
+                VStack(spacing: 2) {
+                    pair(3, "网络", "network", ready ? speed(host.rx) : "—", ready ? speed(host.tx) : "—")
+                    pair(
+                        2, "磁盘", "internaldrive", ready && host.diskAvailable ? speed(host.read) : "—",
+                        ready && host.diskAvailable ? speed(host.write) : "—")
+                }
+            }.padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)
             Divider().padding(.horizontal, 18)
             HStack(spacing: 8) {
                 Button {
@@ -66,7 +59,7 @@ struct QuickPanel: View {
             }
             Divider().padding(.horizontal, 18)
             HStack(spacing: 4) {
-                ForEach([Tool.diagnosis, .proxy, .resources, .autopilot]) { tool in
+                ForEach([Tool.remote, .diagnosis, .proxy, .autopilot]) { tool in
                     Button {
                         store.show?(tool)
                     } label: {
@@ -74,9 +67,9 @@ struct QuickPanel: View {
                             Image(systemName: tool.symbol).font(.system(size: 16)).frame(height: 18)
                             Text(tool.rawValue).font(.system(size: 11)).lineLimit(1)
                         }.frame(maxWidth: .infinity, minHeight: 52)
-                    }.buttonStyle(CommandStyle())
+                    }.buttonStyle(CommandStyle()).help(tool == .remote ? "远控优先 · " + store.state : tool.rawValue)
                 }
-            }.padding(.horizontal, 10).padding(.vertical, 8)
+            }.padding(.horizontal, 10).padding(.vertical, 6)
             Divider()
             HStack(spacing: 4) {
                 Button {
@@ -93,6 +86,55 @@ struct QuickPanel: View {
             }.padding(.horizontal, 10).padding(.vertical, 6).foregroundStyle(Color.quiet).background(Color.subtle)
         }.font(.system(size: 13)).foregroundStyle(Color.ink).tint(.ocean).frame(width: 328)
             .fixedSize(horizontal: false, vertical: true).background(Mist(tint: .paper))
+    }
+
+    private func select(_ index: Int) {
+        store.metric = index
+        store.show?(.resources)
+    }
+
+    private func metric(_ index: Int, _ title: String, _ symbol: String, _ value: String, _ values: [Double])
+        -> some View
+    {
+        Button {
+            select(index)
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Label(title, systemImage: symbol).font(.system(size: 12, weight: .medium)).foregroundStyle(
+                    Color.quiet)
+                Text(value).font(.system(size: 21, weight: .semibold)).monospacedDigit().lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Trend(data: values, height: 28, compact: true).accessibilityHidden(true)
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.vertical, 9).well(
+                10)
+        }.buttonStyle(CommandStyle()).help("查看" + title + "排行")
+    }
+
+    private func pair(_ index: Int, _ title: String, _ symbol: String, _ first: String, _ second: String)
+        -> some View
+    {
+        Button {
+            select(index)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: symbol).frame(width: 16).foregroundStyle(Color.quiet)
+                Text(title).fontWeight(.medium)
+                Spacer(minLength: 0)
+                ForEach(0..<2, id: \.self) { n in
+                    HStack(spacing: 4) {
+                        if index == 3 {
+                            Image(systemName: n == 0 ? "arrow.down" : "arrow.up")
+                                .font(.system(size: 11, weight: .bold)).foregroundStyle(Color.ocean)
+                                .accessibilityLabel(n == 0 ? "下行" : "上行")
+                        } else {
+                            Text(n == 0 ? "读" : "写").foregroundStyle(Color.quiet)
+                        }
+                        Text(n == 0 ? first : second).monospacedDigit()
+                    }.frame(width: 104, alignment: .trailing)
+                }
+            }.font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 6).frame(
+                height: 26)
+        }.buttonStyle(CommandStyle()).help("查看" + title + "排行")
     }
 
     private func action(_ symbol: String, _ label: String, perform: @escaping () -> Void) -> some View {

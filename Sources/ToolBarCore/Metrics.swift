@@ -27,16 +27,18 @@ public struct HostSample: Sendable {
 public struct Usage: Identifiable, Sendable {
     public let id: Int32, name: String
     public var cpu = 0.0, mem = 0.0, disk = 0.0, net = 0.0
-    public func value(_ index: Int) -> Double { [cpu, mem, disk, net][index] }
+    public func value(_ index: Int) -> Double {
+        switch index {
+        case 0: cpu
+        case 1: mem
+        case 2: disk
+        default: net
+        }
+    }
 }
 public struct ResourceFrame: Sendable {
     public var host = HostSample(), processes: [Usage] = []
     public init() {}
-}
-private func tasks() -> [TBTask] {
-    var list = [TBTask](repeating: TBTask(), count: 4096)
-    let count = tb_tasks(&list, 4096)
-    return Array(list.prefix(Int(count)))
 }
 public enum LocalPorts {
     public static func scan() async -> [Listener] {
@@ -85,14 +87,35 @@ private func rate(_ current: UInt64, _ last: UInt64, _ dt: Double) -> Double {
 }
 public actor ResourceSampler {
     private var last = TBHost(), when = 0.0
+    private var buffer = [TBTask](repeating: TBTask(), count: 1024)
+    private var processTime = 0.0, networkTime = 0.0
     private var prior = [Int32: TBTask](), net = [Int32: UInt64]()
     public init() {}
     public func reset() {
         when = 0
+        processTime = 0
+        networkTime = 0
         prior = [:]
         net = [:]
     }
-    public func sample(includeNetwork: Bool) async -> ResourceFrame {
+    public func sample(includeNetwork: Bool, processes: Bool = true) async -> ResourceFrame {
+        // A network process snapshot may suspend. Collect it before updating
+        // the baselines so cancelled work cannot overwrite a newer reading.
+        var counters = [Int32: UInt64]()
+        if processes && includeNetwork,
+            let out = try? await run(
+                "/usr/bin/nettop", ["-n", "-x", "-L", "1", "-P", "-t", "external", "-J", "bytes_in,bytes_out"],
+                timeout: 3)
+        {
+            for line in out.text.split(separator: "\n") {
+                let cols = line.split(separator: ",", omittingEmptySubsequences: false)
+                guard cols.count >= 3, let pid = Int32(cols[0].split(separator: ".").last ?? ""),
+                    let a = UInt64(cols[1]), let b = UInt64(cols[2])
+                else { continue }
+                counters[pid] = a + b
+            }
+        }
+        guard !Task.isCancelled else { return ResourceFrame() }
         var h = TBHost()
         _ = tb_host(&h)
         let now = ProcessInfo.processInfo.systemUptime
@@ -109,37 +132,36 @@ public actor ResourceSampler {
             result.host.rx = rate(h.rx, last.rx, dt)
             result.host.tx = rate(h.tx, last.tx, dt)
         }
-        let list = tasks()
-        var counters = [Int32: UInt64]()
-        if includeNetwork,
-            let out = try? await run(
-                "/usr/bin/nettop", ["-n", "-x", "-L", "1", "-P", "-t", "external", "-J", "bytes_in,bytes_out"],
-                timeout: 3)
-        {
-            for line in out.text.split(separator: "\n") {
-                let cols = line.split(separator: ",", omittingEmptySubsequences: false)
-                guard cols.count >= 3, let pid = Int32(cols[0].split(separator: ".").last ?? ""),
-                    let a = UInt64(cols[1]), let b = UInt64(cols[2])
-                else { continue }
-                counters[pid] = a + b
-            }
-        }
+        last = h
+        when = now
+        guard processes else { return result }
+        let processInterval = max(0.1, now - processTime)
+        let networkInterval = max(0.1, now - networkTime)
+        let capacity = Int32(buffer.count)
+        let count = Int(tb_tasks(&buffer, capacity))
         var next = [Int32: TBTask]()
-        for t in list {
+        next.reserveCapacity(count)
+        result.processes.reserveCapacity(count)
+        for t in buffer.prefix(count) {
             var row = Usage(id: t.pid, name: readName(t.name))
             row.mem = Double(t.memory)
             if let old = prior[t.pid] {
-                row.cpu = rate(t.cpu_ns, old.cpu_ns, dt) / 1e7
-                row.disk = rate(t.read + t.written, old.read + old.written, dt)
+                row.cpu = rate(t.cpu_ns, old.cpu_ns, processInterval) / 1e7
+                row.disk = rate(t.read + t.written, old.read + old.written, processInterval)
             }
-            if let a = counters[t.pid], let b = net[t.pid] { row.net = rate(a, b, dt) }
+            if let a = counters[t.pid], let b = net[t.pid] { row.net = rate(a, b, networkInterval) }
             if !row.name.isEmpty { result.processes.append(row) }
             next[t.pid] = t
         }
-        last = h
-        when = now
+        if count == buffer.count && count < 16384 {
+            buffer = [TBTask](repeating: TBTask(), count: count * 2)
+        }
+        processTime = now
         prior = next
-        net = counters
+        if includeNetwork {
+            networkTime = now
+            net = counters
+        }
         return result
     }
 }

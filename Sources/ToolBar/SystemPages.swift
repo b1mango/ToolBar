@@ -62,7 +62,14 @@ struct AwakePage: View {
 struct ResourcePage: View {
     @Bindable var store: Store
     let names = ["CPU", "内存", "磁盘", "网络"]
-    func series(_ h: HostSample) -> Double { [h.cpu, h.mem, h.read + h.write, h.rx + h.tx][store.metric] }
+    func series(_ h: HostSample) -> Double {
+        switch store.metric {
+        case 0: h.cpu
+        case 1: h.mem
+        case 2: h.read + h.write
+        default: h.rx + h.tx
+        }
+    }
     func value(_ n: Double) -> String {
         store.metric == 0 ? decimal(n) + "%" : store.metric == 1 ? bytes(n) : speed(n)
     }

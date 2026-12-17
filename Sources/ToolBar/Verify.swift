@@ -290,8 +290,12 @@ extension AppDelegate {
         store.visible = true
         reopened.setFrameOrigin(NSPoint(x: -8000, y: -8000))
         reopened.orderBack(nil)
+        let start = ContinuousClock.now
         store.selected = .resources
-        precondition(store.monitor != nil)
+        reopened.contentView?.layoutSubtreeIfNeeded()
+        print("Resource reopen with cached data, layout duration", start.duration(to: .now))
+        precondition(store.sampling != nil && store.samples.count > 1 && !store.frame.processes.isEmpty)
+        print("Warm resource frame available synchronously", store.samples.count, store.frame.processes.count)
         reopened.close()
         precondition(store.monitor == nil && !store.visible)
         store.setAwake(true)

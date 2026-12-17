@@ -17,8 +17,16 @@ guard app.pathExtension == "app",
 else { fail("Expected a ToolBar test bundle with AppIcon.icns at \(app.path)") }
 
 // Finder adds a tile to the ordinary bundle icon on recent macOS releases.
+// The signed bundle retains every size. Finder needs only one copy of
+// each resolution for the local desktop override.
+let desktopIcon = NSImage(size: NSSize(width: 512, height: 512))
+var seen = Set<Int>()
+for rep in icon.representations where rep.pixelsWide <= 512 && seen.insert(rep.pixelsWide).inserted {
+    desktopIcon.addRepresentation(rep)
+}
+guard seen.contains(512) else { fail("Missing desktop icon representation") }
 let workspace = NSWorkspace.shared
-guard workspace.setIcon(icon, forFile: app.path, options: []) else {
+guard workspace.setIcon(desktopIcon, forFile: app.path, options: []) else {
     fail("Cannot apply the Finder icon to \(app.path)")
 }
 workspace.noteFileSystemChanged(app.path)

@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p artifacts
-swift build -c release --product ToolBar
+swift build -c release --product ToolBar -Xswiftc -Osize -Xswiftc -gnone
 bin=$(swift build -c release --show-bin-path)
 if [[ ! -x "$bin/ToolBar" ]]; then bin=.build/release; fi
 stage=$(mktemp -d "$PWD/artifacts/test-app.XXXXXX")
@@ -24,6 +24,7 @@ plutil -replace CFBundleName -string "$name" "$plist"
 plutil -replace CFBundleDisplayName -string "$name" "$plist"
 plutil -lint "$plist"
 install -m755 "$bin/ToolBar" "$app/Contents/MacOS/ToolBarTest"
+strip -x -S "$app/Contents/MacOS/ToolBarTest"
 /usr/bin/swift Scripts/Icon.swift "$stage/AppIcon.iconset"
 iconutil -c icns -o "$app/Contents/Resources/AppIcon.icns" "$stage/AppIcon.iconset"
 codesign --force --sign - --options runtime --timestamp=none "$app"
