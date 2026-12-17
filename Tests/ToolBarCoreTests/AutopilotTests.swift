@@ -15,8 +15,15 @@ func testAutopilot() throws {
         }
     }
     let data =
-        #"{"watching":true,"gateway":true,"routing":"pending","waiting":0,"batch":{"id":"00000000000000000000000000000000","mode":"mac","end":1859000000,"closed":null,"jobs":[{"title":"A","phase":"review","note":"待验收"}],"report":true}}"#
+        #"{"watching":true,"routing":"codex-direct","busy":0,"batch":{"id":"00000000000000000000000000000000","mode":"mac","end":1859000000,"closed":null,"jobs":[{"title":"A","phase":"review","note":"待验收"}],"report":true}}"#
     let panel = try JSONDecoder().decode(AutopilotPanel.self, from: Data(data.utf8))
+    check(panel.routeLabel, "pro20x 直连 · 托管单并发")
+    let occupied = try JSONDecoder().decode(
+        AutopilotPanel.self, from: Data(#"{"watching":true,"routing":"codex-direct","busy":2}"#.utf8))
+    check(occupied.routeLabel, "pro20x 直连 · 本机占用 2")
+    let legacy = try JSONDecoder().decode(
+        AutopilotPanel.self, from: Data(#"{"watching":true,"gateway":true,"routing":"configured","waiting":0}"#.utf8))
+    check(legacy.routeConfigured, false)
     check(panel.batch?.jobs.first?.label, "待验收")
     check(panel.batch?.name, "单机托管")
     check(panel.batch?.reportURL?.lastPathComponent, "report.md")

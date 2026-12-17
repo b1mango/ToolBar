@@ -117,7 +117,7 @@ struct AutopilotPage: View {
                         Text("暂无托管任务")
                     }
                     Spacer()
-                    Text("Magpie · " + panel.routeLabel).foregroundStyle(panel.gateway ? Color.quiet : .warningInk)
+                    Text(panel.routeLabel).foregroundStyle(panel.routeConfigured ? Color.quiet : .warningInk)
                 }
                 if let batch = panel.batch {
                     ForEach(batch.jobs.indices, id: \.self) { i in

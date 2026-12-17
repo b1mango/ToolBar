@@ -75,7 +75,7 @@ extension AppDelegate {
         store.allowsWindows = true
         store.hostingStyle = "质量优先"
         let sample =
-            #"{"watching":true,"gateway":true,"routing":"configured","waiting":1,"batch":{"id":"00000000000000000000000000000000","mode":"night","end":1800000000,"report":false,"jobs":[{"title":"测试项目 · 制作","phase":"active","note":""},{"title":"测试项目 · 校验","phase":"blocked","note":"余额不足"}]}}"#
+            #"{"watching":true,"routing":"codex-direct","busy":1,"batch":{"id":"00000000000000000000000000000000","mode":"night","end":1800000000,"report":false,"jobs":[{"title":"测试项目 · 制作","phase":"active","note":""},{"title":"测试项目 · 校验","phase":"blocked","note":"余额不足"}]}}"#
         store.autopilot = try! JSONDecoder().decode(AutopilotPanel.self, from: Data(sample.utf8))
         await capture("autopilot-example", "深色", size: .init(width: 1120, height: 820))
         store.autopilot = nil

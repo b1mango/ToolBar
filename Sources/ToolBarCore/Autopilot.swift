@@ -74,18 +74,14 @@ public struct AutopilotPanel: Decodable, Sendable {
         }
     }
     public let watching: Bool
-    public let gateway: Bool
     public let routing: String
-    public let waiting: Int
+    public let busy: Int?
     public let batch: Batch?
+    public var routeConfigured: Bool { routing == "codex-direct" && busy != nil }
     public var routeLabel: String {
-        guard gateway else { return "转发器离线" }
-        switch routing {
-        case "configured": return "已配置单并发 · 排队 \(waiting)"
-        case "pending": return "空闲后接入单并发"
-        case "direct": return "直连"
-        default: return "路由待核实"
-        }
+        guard routeConfigured, let busy else { return "pro20x 直连待核实" }
+        if busy > 0 { return "pro20x 直连 · 本机占用 \(busy)" }
+        return "pro20x 直连 · 托管单并发"
     }
 
     private static var executable: String {
