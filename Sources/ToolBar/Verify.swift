@@ -28,7 +28,7 @@ extension AppDelegate {
             store.theme = n % 2 == 0 ? "浅色" : "深色"
             store.selected = t
             w.setContentSize(n % 2 == 0 ? NSSize(width: 904, height: 694) : NSSize(width: 780, height: 625))
-            if t == .proxy { store.routeQuery = "UURemote" }
+            if t == .proxy { store.routeQuery = "" }
             if t == .ports { store.portQuery = "7897" }
             try? await Task.sleep(for: .milliseconds(t == .resources || t == .remote ? 1950 : 440))
             if t == .ports {
@@ -38,13 +38,55 @@ extension AppDelegate {
             if t == .remote {
                 print(
                     "UU running", store.uu.running, "readable", store.uu.readable, "active", store.policy.active,
-                    "relay", store.stats.ready)
+                    "service", store.service.ready)
             }
             snapshot(w.contentView!, "page-\(n)")
+            if t == .proxy {
+                store.autoRefresh = false
+                store.expandedRoute = store.routing.groups(for: "", filter: .all, byHost: false).first?.id
+                try? await Task.sleep(for: .milliseconds(220))
+                snapshot(w.contentView!, "proxy-expanded")
+                // Keep a shareable view with synthetic data separate from the private live snapshots.
+                let original = store.routing
+                store.routing.routes = [
+                    RouteInfo(
+                        id: "1", host: "developer.apple.com", process: "Safari", proto: "TCP",
+                        rule: "DomainSuffix · apple.com", chain: ["DIRECT"], bytes: 3_200_000,
+                        processPath: "/Applications/Safari.app/Contents/MacOS/Safari"),
+                    RouteInfo(
+                        id: "2", host: "cdn.example.org", process: "Google Chrome Helper", proto: "UDP",
+                        rule: "DomainSuffix · example.org", chain: ["香港 01", "自动选择"], bytes: 5_760_000,
+                        processPath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+                    RouteInfo(
+                        id: "3", host: "static.example.org", process: "Google Chrome Helper", proto: "TCP",
+                        rule: "DomainSuffix · example.org", chain: ["香港 01", "自动选择"], bytes: 1_280_000,
+                        processPath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+                    RouteInfo(
+                        id: "4", host: "example.com", process: "Mail", proto: "TCP", rule: "Match",
+                        chain: ["新加坡 02", "自动选择"], bytes: 136000,
+                        processPath: "/System/Applications/Mail.app/Contents/MacOS/Mail"),
+                    RouteInfo(
+                        id: "5", host: "music.apple.com", process: "Music", proto: "TCP",
+                        rule: "DomainSuffix · apple.com", chain: ["DIRECT"], bytes: 14_000_000,
+                        processPath: "/System/Applications/Music.app/Contents/MacOS/Music"),
+                ]
+                store.expandedRoute = "app/Google Chrome"
+                try? await Task.sleep(for: .milliseconds(200))
+                snapshot(w.contentView!, "proxy-example")
+                store.routing = original
+                store.theme = "深色"
+                w.setContentSize(NSSize(width: 780, height: 625))
+                store.routeByHost = true
+                try? await Task.sleep(for: .milliseconds(220))
+                snapshot(w.contentView!, "proxy-hosts")
+                store.routeQuery = "UURemote"
+                try? await Task.sleep(for: .milliseconds(220))
+                snapshot(w.contentView!, "proxy-query")
+            }
         }
         store.theme = "深色"
         store.selected = .remote
-        store.mode = .fixed
+        store.mode = .smart
         store.showHelp = true
         try? await Task.sleep(for: .milliseconds(350))
         snapshot(w.contentView!, "remote-min")
@@ -76,7 +118,7 @@ extension AppDelegate {
         store.setAwake(true)
         precondition(store.lease.active)
         store.shutdown()
-        precondition(!store.lease.active && !store.relay.snapshot().ready)
+        precondition(!store.lease.active)
         print("UI lifecycle passed")
         store.prefs.removePersistentDomain(forName: "cc.b1mango.toolbar.tests.\(getpid())")
         NSApp.terminate(nil)

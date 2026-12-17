@@ -1,0 +1,185 @@
+import AppKit
+import SwiftUI
+import ToolBarCore
+
+private enum AppImages {
+    static let cache = NSCache<NSString, NSImage>()
+    static func image(_ row: RouteInfo) -> NSImage? {
+        let path = row.processPath
+        guard let range = path.range(of: ".app/"),
+            path.hasPrefix("/Applications/") || path.hasPrefix("/System/Applications/")
+                || path.hasPrefix(NSHomeDirectory() + "/Applications/")
+        else { return nil }
+        let root = String(path[..<range.lowerBound]) + ".app"
+        guard !root.contains("/../") else { return nil }
+        if let image = cache.object(forKey: root as NSString) { return image }
+        let image = NSWorkspace.shared.icon(forFile: root)
+        cache.countLimit = 100
+        cache.setObject(image, forKey: root as NSString)
+        return image
+    }
+}
+struct ProxyPage: View {
+    @Bindable var store: Store
+    var body: some View {
+        let routing = store.routing
+        let q = Routing.lookupKey(store.routeQuery)
+        let groups = routing.groups(for: q, filter: store.routeFilter, byHost: store.routeByHost)
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                Field("搜索应用、域名或节点", $store.routeQuery)
+                Modes([false, true], $store.routeByHost) { $0 ? "域名" : "应用" }.frame(width: 136)
+            }
+            if !store.routeError.isEmpty {
+                EmptyPanel("network.slash", "Clash 连接不可用", store.routeError)
+            } else if store.routeTime == nil {
+                ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 100)
+            } else {
+                HStack(spacing: 16) {
+                    ForEach(RouteFilter.allCases, id: \.self) { filter in
+                        Button {
+                            store.routeFilter = filter
+                        } label: {
+                            Text(filter.rawValue).font(
+                                .system(size: 13, weight: store.routeFilter == filter ? .semibold : .regular)
+                            ).foregroundStyle(store.routeFilter == filter ? Color.ocean : Color.secondary).padding(
+                                .vertical, 5
+                            ).overlay(alignment: .bottom) {
+                                if store.routeFilter == filter { Capsule().fill(Color.ocean).frame(height: 2) }
+                            }
+                        }.buttonStyle(.plain).accessibilityAddTraits(
+                            store.routeFilter == filter ? .isSelected : [])
+                    }
+                    Spacer()
+                    if let date = store.routeTime {
+                        Text(date.formatted(date: .omitted, time: .standard)).monospacedDigit().foregroundStyle(
+                            .secondary
+                        ).font(.system(size: 12))
+                    }
+                    Button {
+                        store.routeDetails.toggle()
+                    } label: {
+                        Image(systemName: "info.circle").font(.system(size: 14)).foregroundStyle(.secondary)
+                    }.buttonStyle(.plain).help("查看内核连接信息").accessibilityLabel("内核信息")
+                }
+                if store.routeDetails {
+                    HStack {
+                        Text("Clash Verge").fontWeight(.medium)
+                        Spacer()
+                        Text(
+                            [
+                                routing.mode.uppercased(), routing.port > 0 ? "端口 \(routing.port)" : "",
+                                "TUN " + (routing.tun.map { $0 ? "开启" : "关闭" } ?? "未知"),
+                            ].filter { !$0.isEmpty }.joined(separator: "   ·   ")
+                        ).foregroundStyle(.secondary)
+                    }.softBox()
+                }
+                if groups.isEmpty {
+                    if !q.isEmpty, store.routeFilter == .all, let rule = routing.prediction(q) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Label("未观测到活动连接", systemImage: "waveform.path").titleStyle()
+                            HStack {
+                                Text("规则预计").foregroundStyle(.secondary)
+                                Text(rule.policy == "DIRECT" ? "直连" : rule.policy).fontWeight(.semibold)
+                                Spacer()
+                            }
+                            Hint("\(rule.type) · \(rule.value)")
+                            Hint("仅供参考，实际出口需要在访问时确认")
+                        }.softBox()
+                    } else {
+                        EmptyPanel(
+                            "magnifyingglass",
+                            store.routeFilter == .all ? "暂未观测到连接" : "没有匹配的\(store.routeFilter.rawValue)连接",
+                            "仅显示 Clash 当前可见的连接")
+                    }
+                } else {
+                    VStack(spacing: 0) {
+                        HStack(spacing: 12) {
+                            Text((store.routeByHost ? "域名" : "应用") + "  \(groups.count)").frame(
+                                maxWidth: .infinity, alignment: .leading)
+                            Text("实际出口").frame(maxWidth: .infinity, alignment: .leading)
+                            Text("连接").frame(width: 38, alignment: .trailing)
+                            Text("已下载").frame(width: 78, alignment: .trailing)
+                            Color.clear.frame(width: 12, height: 1)
+                        }.font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).padding(
+                            .horizontal, 12
+                        ).frame(height: 34).background(Color.subtle, in: RoundedRectangle(cornerRadius: 8))
+                        LazyVStack(spacing: 0) { ForEach(groups) { group in row(group) } }
+                    }
+                }
+            }
+        }
+    }
+    func row(_ group: RouteGroup) -> some View {
+        let open = store.expandedRoute == group.id
+        return VStack(alignment: .leading, spacing: 0) {
+            Button {
+                store.expandedRoute = open ? nil : group.id
+            } label: {
+                HStack(spacing: 12) {
+                    HStack(spacing: 8) {
+                        if !group.byHost, let first = group.items.first, let icon = AppImages.image(first) {
+                            Image(nsImage: icon).resizable().frame(width: 26, height: 26)
+                        } else {
+                            Image(
+                                systemName: group.byHost
+                                    ? "globe" : (group.title == "未识别应用" ? "questionmark.app" : "terminal")
+                            ).font(.system(size: 15)).foregroundStyle(.secondary).frame(width: 26, height: 26)
+                        }
+                        Text(group.byHost ? group.title : (group.items.first?.label ?? group.title)).fontWeight(
+                            .medium
+                        ).truncationMode(.middle).help(group.title)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 6) {
+                        Image(systemName: group.direct ? "arrow.up.right" : "arrow.triangle.branch").font(
+                            .system(size: 11, weight: .medium)
+                        ).foregroundStyle(group.direct ? Color.secondary : Color.ocean)
+                        Text(group.exits.count > 1 ? "\(group.exits.count) 条线路" : group.exits.first ?? "未知").font(
+                            .system(size: 12)
+                        ).foregroundStyle(group.direct ? Color.secondary : Color.primary).lineLimit(2)
+                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    }.frame(maxWidth: .infinity, alignment: .leading).help(group.exits.joined(separator: "\n"))
+                    Text(String(group.items.count)).frame(width: 38, alignment: .trailing).foregroundStyle(
+                        .secondary)
+                    Text(bytes(Double(group.bytes))).frame(width: 78, alignment: .trailing)
+                    Image(systemName: open ? "chevron.down" : "chevron.right").font(
+                        .system(size: 10, weight: .medium)
+                    ).foregroundStyle(.secondary).frame(width: 12)
+                }.lineLimit(1).monospacedDigit().padding(.horizontal, 12).frame(height: 50).contentShape(
+                    Rectangle()
+                ).background(
+                    open ? Color.ocean.opacity(0.075) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+            }.buttonStyle(.plain).accessibilityHint(open ? "收起明细" : "展开线路明细")
+            if open {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(group.lines) { line in
+                        if let item = line.rows.first {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text(group.byHost ? item.app : item.host).fontWeight(.medium).textSelection(
+                                        .enabled)
+                                    Spacer()
+                                    Text(line.protocols + "  ·  " + String(line.rows.count) + " 条")
+                                        .foregroundStyle(.secondary).font(.system(size: 12))
+                                }
+                                Text(item.route).foregroundStyle(Color.ocean).textSelection(.enabled).font(
+                                    .system(size: 12))
+                                Hint(
+                                    [
+                                        item.process == item.app ? "" : item.process, item.rule,
+                                        bytes(Double(line.bytes)),
+                                    ].filter { !$0.isEmpty }.joined(separator: "   ·   "))
+                            }.padding(.vertical, 12).contextMenu {
+                                Button("复制域名") { store.copy(item.host) }
+                                Button("复制线路") { store.copy(item.route) }
+                            }
+                            Divider()
+                        }
+                    }
+                }.padding(.leading, 44).padding(.trailing, 12)
+            } else {
+                Divider().padding(.leading, 46)
+            }
+        }
+    }
+}

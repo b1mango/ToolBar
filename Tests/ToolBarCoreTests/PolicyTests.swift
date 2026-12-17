@@ -37,6 +37,6 @@ final class PolicyTests {
         check(p.cap(.smart, 2), 0)
         p.observe(.external, now: 20)
         p.observe(.local, now: 21)
-        check(p.cap(.smart, 2), 0)
+        check(p.cap(.smart, 2), 2)
     }
 }

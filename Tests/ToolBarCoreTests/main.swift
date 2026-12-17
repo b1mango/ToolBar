@@ -2,6 +2,12 @@ import Foundation
 import ToolBarCore
 
 PolicyTests().testAdaptiveLimit()
+testPlans()
+testGroups()
+if CommandLine.arguments.contains("shaper") {
+    testControl()
+    exit(0)
+}
 if CommandLine.arguments.count == 4, CommandLine.arguments[1] == "relay",
     let port = UInt16(CommandLine.arguments[2]), let upstream = UInt16(CommandLine.arguments[3])
 {

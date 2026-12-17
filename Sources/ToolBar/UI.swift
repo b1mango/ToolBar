@@ -5,8 +5,8 @@ extension Color {
     static let ocean = Color(
         nsColor: NSColor(name: nil) { appearance in
             appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                ? NSColor(srgbRed: 0.17, green: 0.77, blue: 0.82, alpha: 1)
-                : NSColor(srgbRed: 0.05, green: 0.45, blue: 0.50, alpha: 1)
+                ? NSColor(srgbRed: 0.36, green: 0.81, blue: 0.92, alpha: 1)
+                : NSColor(srgbRed: 0.025, green: 0.39, blue: 0.61, alpha: 1)
         })
     static let subtle = Color.primary.opacity(0.046)
     static let hairline = Color.primary.opacity(0.105)
@@ -26,30 +26,15 @@ func timeLabel(_ time: Date) -> String {
 func ms(_ n: Double?) -> String { n.map { decimal($0) + " ms" } ?? "—" }
 struct Mark: View {
     var body: some View {
-        Canvas { ctx, sz in
-            ctx.scaleBy(x: sz.width / 32, y: sz.height / 32)
-            for i in 0...2 {
-                let d = CGFloat(i) * 6
-                var path = Path()
-                path.move(to: CGPoint(x: 3, y: 10 + d))
-                path.addLine(to: CGPoint(x: 16, y: 17 + d))
-                path.addLine(to: CGPoint(x: 29, y: 10 + d))
-                if i == 0 {
-                    path.addLine(to: CGPoint(x: 16, y: 3))
-                    path.closeSubpath()
-                }
-                ctx.stroke(
-                    path, with: .color(.ocean),
-                    style: StrokeStyle(lineWidth: 2.65, lineCap: .round, lineJoin: .round))
-            }
-            var p = Path()
-            p.move(to: CGPoint(x: 11, y: 10))
-            p.addLine(to: CGPoint(x: 16, y: 7.4))
-            p.addLine(to: CGPoint(x: 21, y: 10))
-            p.addLine(to: CGPoint(x: 16, y: 12.6))
-            p.closeSubpath()
-            ctx.fill(p, with: .color(.ocean))
-        }.aspectRatio(1, contentMode: .fit).accessibilityHidden(true)
+        if let url = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
+            let icon = NSImage(contentsOf: url)
+        {
+            Image(nsImage: icon).resizable().interpolation(.high).aspectRatio(1, contentMode: .fit)
+                .accessibilityHidden(true)
+        } else {
+            Image(systemName: "briefcase.fill").resizable().scaledToFit().foregroundStyle(Color.ocean)
+                .accessibilityHidden(true)
+        }
     }
 }
 struct Tag: View {
@@ -125,7 +110,7 @@ struct ActionStyle: ButtonStyle {
             filled ? Color.white : Color.ocean
         ).padding(.horizontal, 13).frame(minHeight: 32).background(
             RoundedRectangle(cornerRadius: 8).fill(
-                filled ? Color(red: 0.04, green: 0.43, blue: 0.47) : Color.ocean.opacity(0.10))
+                filled ? Color(red: 0.03, green: 0.38, blue: 0.60) : Color.ocean.opacity(0.10))
         ).opacity(!enabled ? 0.42 : (configuration.isPressed ? 0.7 : 1))
     }
 }
@@ -258,13 +243,13 @@ struct Root: View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10) {
-                    Mark().frame(width: 34, height: 34)
+                    Mark().frame(width: 44, height: 44)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("工具合集").font(.system(size: 17, weight: .semibold))
                         Text("ToolBar").font(.system(size: 12, weight: .medium)).tracking(0.35).foregroundStyle(
                             .secondary)
                     }
-                }.padding(.horizontal, 9).padding(.bottom, 22)
+                }.padding(.horizontal, 5).padding(.bottom, 18)
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass")
                     TextField("查找工具", text: $store.search).textFieldStyle(.plain).focused($finding).onSubmit {
@@ -285,11 +270,15 @@ struct Root: View {
                 if options.contains(.settings) { nav(.settings) }
             }.padding(.horizontal, 13).padding(.top, 43).padding(.bottom, 15).frame(width: 202).frame(
                 maxHeight: .infinity
-            ).background(Color(nsColor: .windowBackgroundColor))
+            ).background(
+                LinearGradient(
+                    colors: [Color.ocean.opacity(0.065), Color.subtle], startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ).background(Color.paper))
             Rectangle().fill(Color.hairline).frame(width: 1)
             VStack(spacing: 0) {
                 HStack {
-                    Text(store.selected.rawValue).font(.system(size: 21, weight: .semibold))
+                    Text(store.selected.rawValue).font(.system(size: 23, weight: .semibold))
                     Spacer()
                     accessory
                 }.frame(height: 39).padding(.horizontal, 30).padding(.top, 32).padding(.bottom, 14)
@@ -332,21 +321,25 @@ struct Root: View {
             open(t)
         } label: {
             HStack(spacing: 11) {
-                Image(systemName: t.symbol).font(.system(size: 15, weight: .regular)).frame(width: 20)
+                Image(systemName: t.symbol).font(.system(size: 14, weight: .medium)).symbolRenderingMode(
+                    .hierarchical
+                ).foregroundStyle(on ? .white : Color.ocean).frame(width: 27, height: 27).background(
+                    on ? Color(red: 0.025, green: 0.39, blue: 0.61) : Color.ocean.opacity(0.085),
+                    in: RoundedRectangle(cornerRadius: 8))
                 Text(t.rawValue).font(.system(size: 14, weight: on ? .semibold : .regular))
                 Spacer()
-                if (t == .remote && store.operational && store.cap > 0) || (t == .awake && store.awake) {
+                if (t == .remote && store.limited) || (t == .awake && store.awake) {
                     Circle().fill(Color.ocean).frame(width: 6, height: 6)
                 }
             }.foregroundStyle(on ? Color.ocean : Color.primary.opacity(0.83)).padding(.horizontal, 11).frame(
-                height: 38
-            ).background(on ? Color.ocean.opacity(0.115) : .clear, in: RoundedRectangle(cornerRadius: 8))
+                height: 41
+            ).background(on ? Color.ocean.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 8))
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).padding(.vertical, 1).accessibilityAddTraits(on ? .isSelected : [])
     }
     @ViewBuilder var accessory: some View {
         switch store.selected {
-        case .remote: Tag(store.state, store.operational ? .ocean : .orange)
+        case .remote: Tag(store.state, store.indicator)
         case .diagnosis:
             Button(store.diagBusy ? "停止诊断" : "开始诊断") {
                 if store.diagBusy { store.diagJob?.cancel() } else { store.diagnose() }
@@ -367,7 +360,9 @@ struct Root: View {
         case .awake: Tag(store.awake ? "保持唤醒" : "已关闭", store.awake ? .ocean : .secondary)
         case .speed: Tag(store.speedBusy ? store.speedStatus : "手动测速", store.speedBusy ? .ocean : .secondary)
         case .resources: Tag("实时采样")
-        case .settings: Text("ToolBar   1.0.0").foregroundStyle(.secondary)
+        case .settings:
+            Text("ToolBar   " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "开发版"))
+                .foregroundStyle(.secondary)
         }
     }
     @ViewBuilder var page: some View {

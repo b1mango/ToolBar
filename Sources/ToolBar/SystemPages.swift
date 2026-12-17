@@ -128,14 +128,26 @@ struct SettingsPage: View {
                 .labelsHidden().frame(width: 150)
         }
         Divider()
-        Text("本机网络").titleStyle()
-        VStack(spacing: 4) {
-            KeyValue("下载入口", Store.url)
-            KeyValue("Clash 上游", "127.0.0.1:7897")
-            KeyValue("远控结束后解除限速", "15 秒")
-            KeyValue("主动测速", "仅手动启动")
+        HStack {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("系统限速服务").titleStyle()
+                Hint(store.service.ready ? "已授权 · 退出应用后自动解除限速" : store.explanation)
+            }
+            Spacer()
+            if store.needsInstall {
+                Button("授权限速") { store.authorize() }.buttonStyle(ActionStyle(filled: true)).disabled(
+                    store.installing)
+            } else {
+                Button("移除服务") { store.confirmRemove = true }.disabled(!store.initialized || store.installing)
+            }
+        }.alert("移除系统限速服务？", isPresented: $store.confirmRemove) {
+            Button("取消", role: .cancel) {}
+            Button("移除", role: .destructive) { store.authorize(false) }
+        } message: {
+            Text("将关闭限速并移除本机的后台服务。其他工具可继续使用。")
         }
-        Hint("下载入口仅监听本机。关闭窗口后继续运行，退出 ToolBar 会断开经入口转发的连接。")
+        Hint("智能模式在 UU 远控期间限制其他应用的下行总速率。连续 15 秒未检测到画面流后解除，不改动系统代理或 Clash 规则。")
+        if !store.authorizationError.isEmpty && store.service.ready { Hint(store.authorizationError, error: true) }
         Divider()
         Text("隐私与记录").titleStyle()
         Toggle("在本机保存诊断和测速历史", isOn: $store.historyEnabled).toggleStyle(.switch).onChange(of: store.historyEnabled)

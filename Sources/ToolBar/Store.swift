@@ -15,9 +15,9 @@ enum Tool: String, CaseIterable, Identifiable {
     var id: Self { self }
     var symbol: String {
         switch self {
-        case .remote: return "rectangle.connected.to.line.below"
+        case .remote: return "desktopcomputer"
         case .diagnosis: return "waveform.path.ecg"
-        case .proxy: return "point.3.connected.trianglepath.dotted"
+        case .proxy: return "arrow.triangle.branch"
         case .speed: return "gauge.with.dots.needle.67percent"
         case .ports: return "terminal"
         case .awake: return "cup.and.saucer"
@@ -39,9 +39,11 @@ enum Tool: String, CaseIterable, Identifiable {
     }
 }
 @MainActor @Observable final class Store {
-    static let url = "http://127.0.0.1:\(RelayService.port)"
     @ObservationIgnored let prefs: UserDefaults
-    @ObservationIgnored let relay = RelayService()
+    @ObservationIgnored let limiter = SystemLimiter()
+    @ObservationIgnored var generation = 0
+    @ObservationIgnored var lastRequest = -1
+    @ObservationIgnored var lastRefresh = 0.0
     @ObservationIgnored let detector = UUDetector()
     @ObservationIgnored let sampler = ResourceSampler()
     @ObservationIgnored let lease = AwakeLease()
@@ -92,27 +94,40 @@ enum Tool: String, CaseIterable, Identifiable {
     }
     var policy = RemotePolicy()
     var uu = UUSample()
-    var stats = RelaySnapshot()
+    var service = ShaperStatus()
+    var installing = false
+    var confirmRemove = false
+    var authorizationError = ""
+    var backgroundRates = [Double]()
+    var backgroundRate: Double { max(0, uu.interfaceRate - uu.rate) }
+    var liveLimit: Double { Double(service.applied) / 8000 }
+    var limited: Bool { service.ready && service.applied > 0 }
+    var sharedPath = false
     var recentHealth: [Probe] = []
     var initialized = false
     var showHelp = false
     var historyEnabled = true { didSet { prefs.set(historyEnabled, forKey: "saveHistory") } }
     var cap: Double { policy.cap(mode, limit) }
-    var operational: Bool { initialized && stats.ready && uu.upstream }
+    var operational: Bool { initialized && service.ready && !sharedPath }
+    var needsInstall: Bool {
+        initialized && !service.ready && (service.error.contains("授权") || service.error.isEmpty)
+    }
     var state: String {
-        if !initialized { return "正在检查" }
-        if !operational { return "入口不可用" }
+        if !initialized || installing { return installing ? "正在授权" : "正在检查" }
+        if needsInstall { return "待授权" }
+        if !operational { return "已暂停" }
+        if service.applied != Int(cap * 8000) { return "正在切换" }
         if mode == .off { return "已关闭" }
-        if cap == 0 { return policy.session == .local ? "已放行" : "待命中" }
-        if stats.flows.isEmpty { return "等待下载" }
-        if mode == .fixed { return "固定限速中" }
-        return cap < limit ? "已自动降速" : "智能限速中"
+        if !limited { return "自动待命" }
+        if mode == .fixed { return "固定限速" }
+        return liveLimit < limit ? "自动降速" : "远控中"
     }
     var explanation: String {
-        if !initialized { return "正在检查本地入口和代理端口。" }
-        if !stats.ready { return stats.error.isEmpty ? "正在连接本地入口。" : stats.error }
-        if !uu.upstream { return "Clash 的本机 7897 端口未响应，请启动 Clash Verge 后重试。" }
-        if mode == .smart && !uu.readable { return "无法读取完整 UU 流量，可手动选择固定限速。" }
+        if !initialized { return "正在检查系统限速服务" }
+        if !authorizationError.isEmpty { return authorizationError }
+        if sharedPath { return "UU 使用共享网络通道，已暂停限速以保护画面" }
+        if !service.ready { return service.error }
+        if mode == .smart && !uu.readable { return "无法读取完整 UU 流量，可切换固定限速" }
         return policy.reason(mode)
     }
     var peer = ""
@@ -122,11 +137,23 @@ enum Tool: String, CaseIterable, Identifiable {
     var reports: [Diagnosis] = []
     var reportID: UUID?
     var report: Diagnosis? { reports.first { $0.id == reportID } ?? reports.first }
-    var routeQuery = ""
+    var routeQuery = "" {
+        didSet {
+            if oldValue != routeQuery {
+                expandedRoute = nil
+                routeFilter = .all
+            }
+        }
+    }
+    var routeFilter = RouteFilter.all { didSet { expandedRoute = nil } }
+    var routeByHost = false { didSet { expandedRoute = nil } }
+    var expandedRoute: String?
+    var routeDetails = false
     var routing = Routing()
     var routeError = ""
     var routeBusy = false
     var routeTime: Date?
+    @ObservationIgnored var rulesUpdated = Date.distantPast
     var autoRefresh = true
     var portQuery = ""
     var ports: [Listener] = []
@@ -185,7 +212,7 @@ enum Tool: String, CaseIterable, Identifiable {
     var downloadFailed = false
     @ObservationIgnored var downloadJob: Task<Void, Never>?
     func chooseDownload() {
-        guard !downloading, operational else { return }
+        guard !downloading else { return }
         guard let url = URL(string: downloadURL.trimmingCharacters(in: .whitespacesAndNewlines)),
             url.scheme?.lowercased() == "https", url.host != nil, url.user == nil, url.password == nil
         else {
@@ -196,7 +223,7 @@ enum Tool: String, CaseIterable, Identifiable {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = url.lastPathComponent.isEmpty ? "下载文件" : url.lastPathComponent
         panel.canCreateDirectories = true
-        panel.title = "保存受管下载"
+        panel.title = "保存下载"
         panel.prompt = "下载"
         guard panel.runModal() == .OK, let file = panel.url else { return }
         downloading = true
@@ -217,7 +244,6 @@ enum Tool: String, CaseIterable, Identifiable {
     func begin() {
         guard !running else { return }
         running = true
-        relay.start()
         updateLimit()
         checkLogin()
         watch = Task { [weak self] in
@@ -227,31 +253,40 @@ enum Tool: String, CaseIterable, Identifiable {
                 let value = await detector.detectViewer(pids: pids, port: 7897)
                 if Task.isCancelled { return }
                 self.uu = value
-                self.stats = relay.snapshot()
-                initialized = true
-                if !stats.ready && !stats.error.isEmpty { relay.start() }
+                backgroundRates = Array((backgroundRates + [backgroundRate]).suffix(50))
+                if value.sharedPath || value.kind != .inactive { sharedPath = value.sharedPath }
                 policy.observe(value.kind, now: ProcessInfo.processInfo.systemUptime)
+                if !policy.active && !value.sharedPath { sharedPath = false }
                 updateLimit()
-                if policy.active && mode == .smart && healthJob == nil { startHealth() }
-                if !policy.active || mode != .smart {
+                if limited && policy.active && mode == .smart && healthJob == nil { startHealth() }
+                if !limited || !policy.active || mode != .smart {
                     healthJob?.cancel()
                     healthJob = nil
                     recentHealth = []
                 }
                 let quick =
-                    policy.active || value.udp || !stats.flows.isEmpty || popOpen
+                    policy.active || value.udp || mode == .fixed || popOpen
                     || (visible && selected == .remote)
-                let seconds = quick ? 1.5 : 4.0
+                let seconds = quick ? 1.0 : (value.running ? 2.0 : 4.0)
                 try? await Task.sleep(for: .seconds(seconds))
             }
         }
     }
-    func retry() {
-        relay.start()
-        Task {
-            let up = await detector.refreshUpstream(port: 7897)
-            uu.upstream = up
-            stats = relay.snapshot()
+    func authorize(_ install: Bool = true) {
+        guard !installing else { return }
+        installing = true
+        authorizationError = ""
+        if !install { mode = .off }
+        limiter.install(install) { [weak self] ok in
+            guard let self else { return }
+            self.installing = false
+            if !ok {
+                self.authorizationError = "未完成授权，请重试"
+            } else if install && self.mode == .off {
+                self.mode = .smart
+            }
+            self.lastRequest = -1
+            self.updateLimit()
         }
     }
     func startHealth() {
@@ -260,7 +295,7 @@ enum Tool: String, CaseIterable, Identifiable {
                 let probes = await Health.sample()
                 guard !Task.isCancelled, policy.active, mode == .smart else { return }
                 recentHealth = probes
-                let busy = stats.speed > max(100_000, cap * 550_000)
+                let busy = backgroundRate > max(100_000, cap * 550_000)
                 if let bad = health.evaluate(probes, busy: busy) {
                     policy.update(congested: bad, pressure: busy)
                     updateLimit()
@@ -271,7 +306,24 @@ enum Tool: String, CaseIterable, Identifiable {
     }
     func updateLimit() {
         guard running else { return }
-        relay.setLimit(mbps: cap)
+        let target = sharedPath ? 0 : Int(cap * 8000)
+        let now = ProcessInfo.processInfo.systemUptime
+        guard !installing,
+            target != lastRequest || now - lastRefresh > (target > 0 ? 0.8 : (visible || popOpen ? 3 : 12))
+        else {
+            updateIcon?()
+            return
+        }
+        lastRequest = target
+        lastRefresh = now
+        generation += 1
+        let ticket = generation
+        limiter.apply(target) { [weak self] status in
+            guard let self, self.running, self.generation == ticket else { return }
+            self.initialized = true
+            self.service = status
+            self.updateIcon?()
+        }
         updateIcon?()
     }
     func refreshPage() {
@@ -309,7 +361,9 @@ enum Tool: String, CaseIterable, Identifiable {
         routeBusy = true
         defer { routeBusy = false }
         do {
-            let snapshot = try await Clash.snapshot()
+            let refreshRules = Date().timeIntervalSince(rulesUpdated) > 30 || routing.rules.isEmpty
+            var snapshot = try await Clash.snapshot(includeRules: refreshRules)
+            if refreshRules { rulesUpdated = Date() } else { snapshot.rules = routing.rules }
             try Task.checkCancellation()
             routing = snapshot
             routeError = ""
@@ -440,6 +494,6 @@ enum Tool: String, CaseIterable, Identifiable {
         running = false
         for job in [watch, healthJob, monitor, awakeJob, diagJob, speedJob, copyJob, downloadJob] { job?.cancel() }
         lease.stop()
-        relay.stop()
+        if initialized || generation > 0 { limiter.stop() }
     }
 }

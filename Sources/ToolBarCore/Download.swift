@@ -2,7 +2,7 @@ import Foundation
 
 public enum ManagedDownload {
     /// Transfer into a private staging folder on the destination volume. A partial file never replaces the requested path.
-    public static func save(_ url: URL, to destination: URL, port: UInt16 = RelayService.port) async throws {
+    public static func save(_ url: URL, to destination: URL) async throws {
         guard url.scheme?.lowercased() == "https", url.host != nil, url.user == nil, url.password == nil else {
             throw ToolError("仅支持不含登录信息的 HTTPS 下载地址。")
         }
@@ -15,10 +15,6 @@ public enum ManagedDownload {
         defer { try? fm.removeItem(at: folder) }
         let temp = folder.appendingPathComponent("partial")
         let session = URLSessionConfiguration.ephemeral
-        session.connectionProxyDictionary = [
-            "HTTPEnable": 1, "HTTPProxy": "127.0.0.1", "HTTPPort": Int(port), "HTTPSEnable": 1,
-            "HTTPSProxy": "127.0.0.1", "HTTPSPort": Int(port),
-        ]
         session.timeoutIntervalForRequest = 60
         session.timeoutIntervalForResource = 24 * 60 * 60
         let client = URLSession(configuration: session, delegate: HTTPSRedirect(), delegateQueue: nil)

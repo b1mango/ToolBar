@@ -68,16 +68,35 @@ import ToolBarCore
     }
     func refreshIcon() {
         guard let b = item?.button else { return }
-        let active = store.operational && store.cap > 0
+        let active = store.limited
         let symbol =
             active
-            ? "rectangle.connected.to.line.below" : store.awake ? "cup.and.saucer.fill" : "square.3.layers.3d"
+            ? "display" : store.awake ? "cup.and.saucer.fill" : "toolbox"
         if b.identifier?.rawValue != symbol {
             b.identifier = NSUserInterfaceItemIdentifier(symbol)
-            b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "工具合集")
+            b.image =
+                symbol == "toolbox"
+                ? NSImage(size: .init(width: 19, height: 17), flipped: false) { _ in
+                    NSColor.black.setStroke()
+                    NSColor.black.setFill()
+                    for rect in [
+                        NSRect(x: 6.5, y: 12.5, width: 6, height: 3),
+                        NSRect(x: 1.5, y: 2, width: 16, height: 10.5),
+                    ] {
+                        let p = NSBezierPath(roundedRect: rect, xRadius: 1.8, yRadius: 1.8)
+                        p.lineWidth = 1.5
+                        p.stroke()
+                    }
+                    NSRect(x: 1.5, y: 7, width: 16, height: 1.4).fill()
+                    NSBezierPath(
+                        roundedRect: NSRect(x: 8, y: 5.5, width: 3, height: 4.5), xRadius: 0.8, yRadius: 0.8
+                    ).fill()
+                    return true
+                } : NSImage(systemSymbolName: symbol, accessibilityDescription: "工具合集")
+            b.image?.accessibilityDescription = "工具合集"
             b.image?.isTemplate = true
         }
-        b.toolTip = "ToolBar · " + store.state + (active ? " · " + decimal(store.cap) + " MB/s" : "")
+        b.toolTip = "ToolBar · " + store.state + (active ? " · " + decimal(store.liveLimit) + " MB/s" : "")
     }
     @objc func toggle() {
         if NSApp.currentEvent?.type == .rightMouseUp {
@@ -137,10 +156,10 @@ import ToolBarCore
     func windowDidDeminiaturize(_ notification: Notification) { store.visible = true }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if !verify && (store.downloading || store.relay.hasClients) {
+        if !verify && store.downloading {
             let alert = NSAlert()
             alert.messageText = "仍有下载使用 ToolBar"
-            alert.informativeText = "退出会中断这些连接。你也可以只关闭主窗口，保留菜单栏服务。"
+            alert.informativeText = "退出会中断当前下载。关闭窗口可保留下载任务。"
             alert.addButton(withTitle: "继续运行")
             alert.addButton(withTitle: "退出")
             if alert.runModal() != .alertSecondButtonReturn { return .terminateCancel }
@@ -177,6 +196,11 @@ import ToolBarCore
         win.addItem(withTitle: "最小化", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         NSApp.mainMenu = menu
     }
+}
+if CommandLine.arguments.contains("--service-status") {
+    let status = ShaperStatus.send(-1)
+    print(status.ready ? "ready \(status.applied) \(status.exemptions)" : status.error)
+    exit(status.ready ? 0 : 1)
 }
 MainActor.assumeIsolated {
     let app = NSApplication.shared

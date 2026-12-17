@@ -158,7 +158,7 @@ int tb_endpoints(int pid, int all, TBEndpoint *rows, int capacity) {
     if (!fds)
         return -1;
     int bytes = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, fds, size), k = 0;
-    if (bytes < 0) {
+    if (bytes <= 0 || bytes >= size) {
         free(fds);
         return -1;
     }
@@ -166,8 +166,11 @@ int tb_endpoints(int pid, int all, TBEndpoint *rows, int capacity) {
         if (fds[i].proc_fdtype != PROX_FDTYPE_SOCKET)
             continue;
         struct socket_fdinfo info;
-        if (proc_pidfdinfo(pid, fds[i].proc_fd, PROC_PIDFDSOCKETINFO, &info, sizeof(info)) != sizeof(info))
-            continue;
+        if (proc_pidfdinfo(pid, fds[i].proc_fd, PROC_PIDFDSOCKETINFO, &info, sizeof(info)) != sizeof(info)) {
+            // A descriptor may have closed mid-scan. Re-sample before publishing any exclusions.
+            free(fds);
+            return -1;
+        }
         struct socket_info *s = &info.psi;
         int udp = (s->soi_kind == SOCKINFO_IN && s->soi_protocol == IPPROTO_UDP);
         if (!udp && s->soi_kind != SOCKINFO_TCP)
@@ -192,16 +195,4 @@ int tb_endpoints(int pid, int all, TBEndpoint *rows, int capacity) {
     }
     free(fds);
     return k;
-}
-int tb_tcp_available(uint16_t port) {
-    int fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (fd < 0)
-        return 0;
-    struct sockaddr_in addr = {.sin_family = AF_INET,
-                               .sin_addr.s_addr = htonl(INADDR_LOOPBACK),
-                               .sin_port = htons(port),
-                               .sin_len = sizeof(addr)};
-    int ok = connect(fd, (struct sockaddr *)&addr, sizeof(addr)) == 0;
-    close(fd);
-    return ok;
 }

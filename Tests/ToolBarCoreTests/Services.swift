@@ -58,24 +58,17 @@ func testServices() async throws {
     }
 }
 func testDownload() async throws {
-    let relay = RelayService(localPort: 25349, upstream: 7897)
-    relay.setLimit(mbps: 1)
-    relay.start()
-    defer { relay.stop() }
-    try await Task.sleep(for: .milliseconds(200))
-    precondition(relay.snapshot().ready)
     let target = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: target) }
     let source = URL(string: "https://speed.cloudflare.com/__down?bytes=5000000")!
     let start = Date()
-    try await ManagedDownload.save(source, to: target, port: 25349)
-    let s = relay.snapshot()
+    try await ManagedDownload.save(source, to: target)
     let count = try Data(contentsOf: target).count
-    print("managed bytes", count, "relay bytes", s.bytes, "seconds", Date().timeIntervalSince(start))
+    print("downloaded bytes", count, "seconds", Date().timeIntervalSince(start))
     fflush(stdout)
-    guard count == 5_000_000, s.bytes >= 5_000_000 else { throw ToolError("managed request bypassed the relay") }
+    guard count == 5_000_000 else { throw ToolError("unexpected download size") }
     do {
-        try await ManagedDownload.save(source, to: target, port: 25349)
+        try await ManagedDownload.save(source, to: target)
         preconditionFailure("overwrote existing file")
     } catch {}
 }

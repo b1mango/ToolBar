@@ -79,7 +79,6 @@ public enum LocalPorts {
         }
         return found.sorted { ($0.port, $0.proto, $0.pid, $0.address) < ($1.port, $1.proto, $1.pid, $1.address) }
     }
-    public static func isOpen(_ port: UInt16) -> Bool { tb_tcp_available(port) != 0 }
 }
 private func rate(_ current: UInt64, _ last: UInt64, _ dt: Double) -> Double {
     current >= last ? Double(current - last) / dt : 0
@@ -146,15 +145,15 @@ public actor ResourceSampler {
 }
 public struct UUSample: Sendable {
     public var kind: SessionKind = .inactive
-    public var running = false, readable = true, upstream = false
+    public var running = false, readable = true
     public var rate = 0.0, interfaceRate = 0.0
-    public var udp = false
+    public var udp = false, sharedPath = false
     public init() {}
 }
 public actor UUDetector {
     private var prior = [String: UInt64](), stamp = 0.0, rx: UInt64 = 0
     private var helpers = [Int32](), lastDiscovery = 0.0
-    private var preceding = false, knownUpstream = false, checkedAt = 0.0
+    private var preceding = false
     public init() {}
     public static func classify(active: Bool, udp: Bool, onlyLocal: Bool, previous: Bool) -> SessionKind {
         if !active { return .inactive }
@@ -162,17 +161,10 @@ public actor UUDetector {
         if udp { return .external }
         return previous ? .likely : .inactive
     }
-    public func refreshUpstream(port: UInt16) -> Bool {
-        knownUpstream = LocalPorts.isOpen(port)
-        checkedAt = ProcessInfo.processInfo.systemUptime
-        return knownUpstream
-    }
-    private func sample(pids: [Int32], port: UInt16) -> UUSample {
+    private func sample(pids: [Int32]) -> UUSample {
         var r = UUSample()
         r.running = !pids.isEmpty
         let now = ProcessInfo.processInfo.systemUptime
-        if checkedAt == 0 || now - checkedAt > (knownUpstream ? 12 : 3) { _ = refreshUpstream(port: port) }
-        r.upstream = knownUpstream
         var storage = [TBEndpoint](repeating: TBEndpoint(), count: 1024)
         var endpoints = [TBEndpoint]()
         for pid in pids {
@@ -205,7 +197,7 @@ public actor UUDetector {
         if pids.isEmpty {
             helpers = []
             lastDiscovery = 0
-        } else if lastDiscovery == 0 || now - lastDiscovery >= 30 {
+        } else if lastDiscovery == 0 || now - lastDiscovery >= 5 {
             var ids = [Int32](repeating: 0, count: 32)
             let count = Int(tb_uu_helpers(&ids, 32))
             helpers = Array(ids.prefix(count))
@@ -227,7 +219,7 @@ public actor UUDetector {
     }
     public func detect(pids: [Int32], port: UInt16) async -> UUSample {
         let last = stamp
-        var r = sample(pids: pids, port: port)
+        var r = sample(pids: pids)
         guard !pids.isEmpty else { return r }
         let dt = stamp - last
         // Idle UURemote holds a TCP signalling link. Only sample detailed bytes for plausible sessions.
@@ -235,7 +227,7 @@ public actor UUDetector {
             prior = [:]
             return r
         }
-        let args = ["-n", "-x", "-L", "1", "-J", "bytes_in,bytes_out"] + pids.flatMap { ["-p", String($0)] }
+        let args = ["-n", "-x", "-L", "1", "-J", "interface,bytes_in"] + pids.flatMap { ["-p", String($0)] }
         guard let out = try? await run("/usr/bin/nettop", args, timeout: 3), out.status == 0 else {
             r.readable = false
             prior = [:]
@@ -250,7 +242,7 @@ public actor UUDetector {
         let local = localIPv4Networks()
         for line in out.text.split(separator: "\n") {
             let cols = line.split(separator: ",", omittingEmptySubsequences: false)
-            guard cols.count >= 3, cols[0].contains("<->"), let count = UInt64(cols[1]) else { continue }
+            guard cols.count >= 3, cols[0].contains("<->"), let count = UInt64(cols[2]) else { continue }
             let key = String(cols[0])
             next[key] = count
             guard let before = prior[key] else { continue }
@@ -263,6 +255,12 @@ public actor UUDetector {
             r.rate += delta
             let remote =
                 key.components(separatedBy: "<->").last?.split(separator: ":").first.map(String.init) ?? ""
+            if cols[1].hasPrefix("utun") || cols[1].hasPrefix("ppp")
+                || ((remote.hasPrefix("127.") || key.contains("<->::1."))
+                    && (key.hasSuffix(":\(port)") || key.hasSuffix(".\(port)")))
+            {
+                r.sharedPath = true
+            }
             if remote.hasPrefix("*") || remote.isEmpty { unknownPeer = true }
             if !isLocalIPv4(remote, local) { allLAN = false }
         }

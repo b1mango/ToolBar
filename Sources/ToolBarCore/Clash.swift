@@ -3,6 +3,21 @@ import Foundation
 public struct RouteInfo: Identifiable, Sendable {
     public let id: String, host: String, process: String, proto: String, rule: String, chain: [String],
         bytes: Int64, sourcePort: UInt16?
+    public let processPath: String
+    public init(
+        id: String, host: String, process: String, proto: String, rule: String, chain: [String], bytes: Int64,
+        sourcePort: UInt16? = nil, processPath: String = ""
+    ) {
+        self.id = id
+        self.host = host
+        self.process = process
+        self.proto = proto
+        self.rule = rule
+        self.chain = chain
+        self.bytes = bytes
+        self.sourcePort = sourcePort
+        self.processPath = processPath
+    }
     public var route: String { chain.isEmpty ? "出口未知" : chain.reversed().joined(separator: "  ›  ") }
     public func matches(_ query: String) -> Bool {
         query.isEmpty || [process, host, route, rule].contains { $0.localizedCaseInsensitiveContains(query) }
@@ -71,11 +86,12 @@ public enum Clash {
                 id: id, host: host, process: process.isEmpty ? "进程未知" : process,
                 proto: (m["network"] as? String ?? "").uppercased(), rule: rule,
                 chain: obj["chains"] as? [String] ?? [], bytes: (obj["download"] as? NSNumber)?.int64Value ?? 0,
-                sourcePort: UInt16(m["sourcePort"] as? String ?? "") ?? (m["sourcePort"] as? NSNumber)?.uint16Value
+                sourcePort: UInt16(m["sourcePort"] as? String ?? "")
+                    ?? (m["sourcePort"] as? NSNumber)?.uint16Value, processPath: m["processPath"] as? String ?? ""
             )
         }.sorted { $0.bytes > $1.bytes }
     }
-    public static func snapshot() async throws -> Routing {
+    public static func snapshot(includeRules: Bool = true) async throws -> Routing {
         var r = Routing()
         r.routes = try await connections()
         if let conf = try? await get("configs") {
@@ -83,7 +99,7 @@ public enum Clash {
             r.port = conf["mixed-port"] as? Int ?? 0
             r.tun = (conf["tun"] as? [String: Any])?["enable"] as? Bool
         }
-        if let raw = try? await get("rules"), let entries = raw["rules"] as? [[String: Any]] {
+        if includeRules, let raw = try? await get("rules"), let entries = raw["rules"] as? [[String: Any]] {
             r.rules = entries.compactMap { item in
                 guard let t = item["type"] as? String, let v = item["payload"] as? String,
                     let p = item["proxy"] as? String
@@ -92,5 +108,68 @@ public enum Clash {
             }
         }
         return r
+    }
+}
+
+public enum RouteFilter: String, CaseIterable, Sendable {
+    case all = "全部"
+    case proxy = "代理"
+    case direct = "直连"
+}
+extension RouteInfo {
+    public var app: String {
+        if let range = processPath.range(of: ".app/") {
+            return String(processPath[..<range.lowerBound].split(separator: "/").last ?? "")
+        }
+        if let i = process.range(of: " Helper") { return String(process[..<i.lowerBound]) }
+        return process == "进程未知" ? "未识别应用" : process
+    }
+    public var label: String {
+        switch app {
+        case "com.apple.WebKit.Networking": return "WebKit 网络服务"
+        case "io.tailscale.ipn.macsys.network-extension", "io.tailscale.ipn.network-extension":
+            return "Tailscale 网络扩展"
+        default: return app
+        }
+    }
+    public var node: String { chain.first ?? "未识别" }
+    public var isDirect: Bool { node.uppercased() == "DIRECT" }
+    public var viaProxy: Bool { !chain.isEmpty && !isDirect && !node.uppercased().hasPrefix("REJECT") }
+    public var outlet: String { isDirect ? "直连" : node }
+}
+public struct RouteGroup: Identifiable, Sendable {
+    public let id: String, title: String, items: [RouteInfo], byHost: Bool
+    public var targets: [String] { Set(items.map { byHost ? $0.app : $0.host }).sorted() }
+    public var exits: [String] { Set(items.map(\.outlet)).sorted() }
+    public var bytes: Int64 { items.reduce(0) { $0 + $1.bytes } }
+    public var direct: Bool { items.allSatisfy(\.isDirect) }
+    public var lines: [RouteLine] {
+        Dictionary(
+            grouping: items, by: { [$0.app, $0.host, $0.route, $0.rule, $0.process].joined(separator: "\u{1F}") }
+        ).map { key, values in RouteLine(id: key, rows: values) }.sorted {
+            $0.bytes == $1.bytes ? $0.id < $1.id : $0.bytes > $1.bytes
+        }
+    }
+}
+public struct RouteLine: Identifiable, Sendable {
+    public let id: String, rows: [RouteInfo]
+    public var bytes: Int64 { rows.reduce(0) { $0 + $1.bytes } }
+    public var protocols: String { Set(rows.map(\.proto)).sorted().joined(separator: " / ") }
+}
+extension Routing {
+    public func groups(for raw: String, filter: RouteFilter, byHost: Bool) -> [RouteGroup] {
+        let q = Self.lookupKey(raw)
+        let matches = routes.filter {
+            ($0.matches(q) || $0.app.localizedCaseInsensitiveContains(q)
+                || $0.label.localizedCaseInsensitiveContains(q))
+                && (filter == .all || (filter == .direct ? $0.isDirect : $0.viaProxy))
+        }
+        return Dictionary(grouping: matches, by: { byHost ? $0.host : $0.app }).map { title, items in
+            RouteGroup(id: (byHost ? "host/" : "app/") + title, title: title, items: items, byHost: byHost)
+        }.sorted { a, b in
+            if a.title == "未识别应用" { return false }
+            if b.title == "未识别应用" { return true }
+            return a.title.localizedStandardCompare(b.title) == .orderedAscending
+        }
     }
 }

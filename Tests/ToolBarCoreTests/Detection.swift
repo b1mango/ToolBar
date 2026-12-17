@@ -60,7 +60,7 @@ func testViewerTraffic(connected: Bool) async throws {
     check(idle.kind, .inactive)
     var policy = RemotePolicy()
     policy.observe(active.kind, now: 5)
-    check(policy.cap(.smart, 2), connected ? 0 : 2)
+    check(policy.cap(.smart, 2), 2)
     policy.observe(idle.kind, now: 20)
     check(policy.cap(.smart, 2), 0)
 }
