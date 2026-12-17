@@ -22,7 +22,7 @@ enum AppVariant {
         let prefs =
             CommandLine.arguments.contains("--verify-ui")
             ? UserDefaults(suiteName: "cc.b1mango.toolbar.tests.\(getpid())")! : .standard
-        store = Store(prefs)
+        store = Store(prefs, spacing: MenuBarSpacing(isolated: verify))
         super.init()
     }
     // LaunchServices may omit launchDate for direct execution of the bundle binary.
@@ -85,7 +85,7 @@ enum AppVariant {
         pop.contentViewController?.view.appearance = NSApp.appearance
     }
     // A simplified silhouette of the glass rail, metal stem and inset switch at menu-bar scale.
-    private static let tenon = NSImage(size: .init(width: 20, height: 18), flipped: true) { _ in
+    static let tenon = NSImage(size: .init(width: 20, height: 18), flipped: true) { _ in
         NSColor.black.setFill()
         let mark = NSBezierPath(
             roundedRect: NSRect(x: 1, y: 1.5, width: 18, height: 5.5), xRadius: 1.8, yRadius: 1.8)

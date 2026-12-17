@@ -347,7 +347,7 @@ struct Root: View {
                 }
             }.foregroundStyle(Color.quiet).padding(.horizontal, 10).frame(height: 30).well(focused: finding)
             group("网络", Array(Tool.allCases.prefix(5)))
-            group("系统", [.awake, .resources, .autopilot])
+            group("系统", [.awake, .resources, .menuBar, .autopilot])
             if options.isEmpty { Text("未找到工具").foregroundStyle(.secondary).padding(12) }
             Spacer(minLength: 12)
             Divider().padding(.horizontal, 8).padding(.bottom, 8)
@@ -412,10 +412,14 @@ struct Root: View {
         case .awake: Tag(store.awake ? "保持唤醒" : "已关闭", store.awake ? .ocean : .secondary)
         case .speed: if store.speedBusy { Tag(store.speedStatus) }
         case .resources: Tag("实时采样")
+        case .menuBar:
+            Text(store.spacing.currentLabel).monospacedDigit().foregroundStyle(Color.quiet)
         case .autopilot: AutopilotActions(store: store)
         case .settings:
-            Text("ToolBar   " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "开发版"))
-                .foregroundStyle(.secondary)
+            let info = Bundle.main.infoDictionary
+            let version = info?["CFBundleShortVersionString"] as? String ?? "开发版"
+            let build = info?["CFBundleVersion"] as? String
+            Text("ToolBar   " + version + (build.map { " (\($0))" } ?? "")).foregroundStyle(.secondary)
         }
     }
     @ViewBuilder var page: some View {
@@ -427,6 +431,7 @@ struct Root: View {
         case .ports: PortPage(store: store)
         case .awake: AwakePage(store: store)
         case .resources: ResourcePage(store: store)
+        case .menuBar: MenuBarPage(store: store)
         case .autopilot: AutopilotPage(store: store)
         case .settings: SettingsPage(store: store)
         }

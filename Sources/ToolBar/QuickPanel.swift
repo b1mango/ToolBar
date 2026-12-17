@@ -81,6 +81,7 @@ struct QuickPanel: View {
                     }.frame(height: 28).padding(.horizontal, 8)
                 }.buttonStyle(CommandStyle())
                 Spacer()
+                action(Tool.menuBar.symbol, Tool.menuBar.rawValue) { store.show?(.menuBar) }
                 action("gearshape", "设置") { store.show?(.settings) }
                 action("power", "退出 " + AppVariant.name) { NSApp.terminate(nil) }
             }.padding(.horizontal, 10).padding(.vertical, 6).foregroundStyle(Color.quiet).background(Color.subtle)

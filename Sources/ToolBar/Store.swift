@@ -11,6 +11,7 @@ enum Tool: String, CaseIterable, Identifiable {
     case ports = "端口管理"
     case awake = "防休眠"
     case resources = "资源监控"
+    case menuBar = "菜单栏管理"
     case autopilot = "夜间托管"
     case settings = "设置"
     var id: Self { self }
@@ -23,6 +24,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .ports: return "terminal"
         case .awake: return "cup.and.saucer"
         case .resources: return "cpu"
+        case .menuBar: return "menubar.rectangle"
         case .autopilot: return "moon.stars"
         case .settings: return "gearshape"
         }
@@ -36,6 +38,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .ports: return "port pid 监听"
         case .awake: return "唤醒 屏幕 睡眠"
         case .resources: return "CPU 内存 磁盘 进程 网络 占用"
+        case .menuBar: return "菜单栏 状态栏 图标间距 紧凑 松紧 menu bar menubar spacing"
         case .autopilot: return "Overnight Autopilot T3 夜间 离开 单机 收尾 托管 晨报 自动 调度"
         case .settings: return "登录 自启 偏好 主题"
         }
@@ -77,6 +80,7 @@ enum Tool: String, CaseIterable, Identifiable {
     @ObservationIgnored private var samplingMode: SamplingMode?
     @ObservationIgnored private var lastSample = 0.0
     var search = ""
+    var spacing: MenuBarSpacing
     var toast = ""
     var autopilot: AutopilotPanel?
     var autopilotError = ""
@@ -214,8 +218,9 @@ enum Tool: String, CaseIterable, Identifiable {
         }
         return "探测结果只反映所选目标。UU 的画面丢包和中转状态请以会话面板为准。"
     }
-    init(_ prefs: UserDefaults = .standard) {
+    init(_ prefs: UserDefaults = .standard, spacing: MenuBarSpacing = MenuBarSpacing()) {
         self.prefs = prefs
+        self.spacing = spacing
         selected =
             Tool(rawValue: prefs.string(forKey: "selected") ?? "")
             ?? (AppVariant.autopilotPreview ? .autopilot : .remote)
@@ -403,7 +408,9 @@ enum Tool: String, CaseIterable, Identifiable {
         monitor?.cancel()
         monitor = nil
         guard visible else { return }
-        if selected == .proxy {
+        if selected == .menuBar {
+            spacing.refresh()
+        } else if selected == .proxy {
             monitor = Task {
                 while !Task.isCancelled {
                     if autoRefresh || routeTime == nil { await loadRoutes() }

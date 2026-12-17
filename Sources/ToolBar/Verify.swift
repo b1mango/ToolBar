@@ -58,6 +58,40 @@ extension AppDelegate {
             print("Test app isolation passed")
         }
         if AppVariant.autopilotPreview { precondition(store.selected == .autopilot) }
+        // Exercise the preference domain used by --verify-ui, never the user's global domain.
+        let globalSpacing =
+            UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)?[
+                "NSStatusItemSpacing"] as? Int
+        store.search = "间距"
+        precondition(Root(store: store).options == [.menuBar])
+        store.search = ""
+        store.selected = .menuBar
+        precondition(store.spacing.loaded && store.spacing.current == nil && !store.spacing.canApply)
+        store.spacing.draft = 10
+        precondition(store.spacing.canApply && store.spacing.apply() && store.spacing.current == 10)
+        await capture("spacing-light", "浅色", size: regular)
+        await capture("spacing-dark", "深色", size: small)
+        store.spacing.draft = MenuBarSpacing.range.upperBound
+        await capture("spacing-preview", "浅色", size: small)
+        store.spacing.discard()
+        precondition(!store.spacing.canApply && store.spacing.draft == 10)
+        store.spacing.draft = 20
+        var other = MenuBarSpacing(isolated: true)
+        other.refresh()
+        precondition(other.current == 10 && store.spacing.canApply)
+        other.draft = MenuBarSpacing.range.lowerBound
+        precondition(other.apply() && !store.spacing.apply() && !store.spacing.error.isEmpty)
+        precondition(store.spacing.current == other.current)
+        await capture("spacing-conflict", "深色", size: small)
+        store.spacing.draft = 25
+        precondition(!store.spacing.apply() && store.spacing.apply(reset: true))
+        other.refresh()
+        precondition(other.current == nil && other.draft == MenuBarSpacing.standard)
+        await capture("spacing-default", "浅色", size: regular)
+        precondition(
+            UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)?["NSStatusItemSpacing"]
+                as? Int == globalSpacing)
+        print("Menu spacing checks passed", globalSpacing as Any, "status item", item.button!.frame.size)
         let board = NSPasteboard.withUniqueName()
         for mode in HostingMode.allCases {
             let text = mode.prompt(until: "明天 08:00", style: "均衡", windows: true)
