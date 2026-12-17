@@ -4,7 +4,9 @@ import ToolBarCore
 
 enum AppVariant {
     static let autopilotPreview = Bundle.main.bundleIdentifier == "cc.b1mango.toolbar.testing.autopilot"
-    static let testing = autopilotPreview || Bundle.main.bundleIdentifier == "cc.b1mango.toolbar.testing"
+    static let testing =
+        Bundle.main.bundleIdentifier == "cc.b1mango.toolbar.testing"
+        || Bundle.main.bundleIdentifier?.hasPrefix("cc.b1mango.toolbar.testing.") == true
     static let name = testing ? "ToolBar 测试版" : "ToolBar"
     static let show = Notification.Name((Bundle.main.bundleIdentifier ?? "cc.b1mango.toolbar") + ".show")
 }
@@ -50,10 +52,6 @@ enum AppVariant {
         }
         buildMenu()
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        if AppVariant.testing {
-            item.button?.title = "β"
-            item.button?.imagePosition = .imageLeading
-        }
         item.button?.target = self
         item.button?.action = #selector(toggle)
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -82,35 +80,40 @@ enum AppVariant {
         NSApp.appearance =
             store.theme == "浅色"
             ? NSAppearance(named: .aqua) : store.theme == "深色" ? NSAppearance(named: .darkAqua) : nil
+        // A status item is hosted by the system menu bar, which can have its own appearance.
+        pop.appearance = NSApp.appearance
+        pop.contentViewController?.view.appearance = NSApp.appearance
+    }
+    // A simplified silhouette of the glass rail, metal stem and inset switch at menu-bar scale.
+    private static let tenon = NSImage(size: .init(width: 20, height: 18), flipped: true) { _ in
+        NSColor.black.setFill()
+        let mark = NSBezierPath(
+            roundedRect: NSRect(x: 1, y: 1.5, width: 18, height: 5.5), xRadius: 1.8, yRadius: 1.8)
+        var tilt = AffineTransform.identity
+        tilt.translate(x: 10, y: 4.25)
+        tilt.rotate(byDegrees: 7)
+        tilt.translate(x: -10, y: -4.25)
+        mark.transform(using: tilt)
+        mark.fill()
+        let stem = NSBezierPath(
+            roundedRect: NSRect(x: 6.5, y: 5, width: 7, height: 12), xRadius: 1.6, yRadius: 1.6)
+        stem.appendRoundedRect(NSRect(x: 8.25, y: 8.75, width: 3.5, height: 1.75), xRadius: 0.4, yRadius: 0.4)
+        stem.windingRule = .evenOdd
+        stem.fill()
+        return true
     }
     func refreshIcon() {
         guard let b = item?.button else { return }
         let active = store.limited
         let symbol =
             active
-            ? "display" : store.awake ? "cup.and.saucer.fill" : "toolbox"
+            ? "display" : store.awake ? "cup.and.saucer.fill" : "tenon"
         if b.identifier?.rawValue != symbol {
             b.identifier = NSUserInterfaceItemIdentifier(symbol)
             b.image =
-                symbol == "toolbox"
-                ? NSImage(size: .init(width: 19, height: 17), flipped: false) { _ in
-                    NSColor.black.setStroke()
-                    NSColor.black.setFill()
-                    for rect in [
-                        NSRect(x: 6.5, y: 12.5, width: 6, height: 3),
-                        NSRect(x: 1.5, y: 2, width: 16, height: 10.5),
-                    ] {
-                        let p = NSBezierPath(roundedRect: rect, xRadius: 1.8, yRadius: 1.8)
-                        p.lineWidth = 1.5
-                        p.stroke()
-                    }
-                    NSRect(x: 1.5, y: 7, width: 16, height: 1.4).fill()
-                    NSBezierPath(
-                        roundedRect: NSRect(x: 8, y: 5.5, width: 3, height: 4.5), xRadius: 0.8, yRadius: 0.8
-                    ).fill()
-                    return true
-                } : NSImage(systemSymbolName: symbol, accessibilityDescription: "工具合集")
-            b.image?.accessibilityDescription = "工具合集"
+                symbol == "tenon"
+                ? Self.tenon : NSImage(systemSymbolName: symbol, accessibilityDescription: "工具合集")
+            b.image?.accessibilityDescription = AppVariant.name
             b.image?.isTemplate = true
         }
         b.toolTip =
@@ -126,7 +129,9 @@ enum AppVariant {
         } else if let b = item.button {
             store.popOpen = true
             if pop.contentViewController == nil {
-                pop.contentViewController = NSHostingController(rootView: QuickPanel(store: store))
+                let host = NSHostingController(rootView: QuickPanel(store: store))
+                host.view.appearance = NSApp.appearance
+                pop.contentViewController = host
             }
             pop.show(relativeTo: b.bounds, of: b, preferredEdge: .minY)
             pop.contentViewController?.view.window?.makeKey()
@@ -141,6 +146,7 @@ enum AppVariant {
         w.title = "工具合集 · " + AppVariant.name
         w.titleVisibility = .hidden
         w.titlebarAppearsTransparent = true
+        w.titlebarSeparatorStyle = .none
         w.isMovableByWindowBackground = true
         w.isReleasedWhenClosed = false
         w.delegate = self

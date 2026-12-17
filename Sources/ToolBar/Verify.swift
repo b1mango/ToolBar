@@ -31,6 +31,20 @@ extension AppDelegate {
             w.setContentSize(size)
             try? await Task.sleep(for: .milliseconds(285))
             snapshot(w.contentView!, name)
+            if ["remote-light", "remote-dark", "remote-off", "remote-large"].contains(name) {
+                let frame = w.contentView!.superview!
+                let row = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].map { type in
+                    let control = w.standardWindowButton(type)!
+                    let box = control.convert(control.bounds, to: w.contentView!)
+                    let top = w.contentView!.isFlipped ? box.minY : w.contentView!.bounds.height - box.maxY
+                    precondition(top >= 0 && top + box.height < WindowLayout.titleInset)
+                    precondition(box.minX >= 0 && box.maxX < WindowLayout.sidebarWidth && control.isEnabled)
+                    return box
+                }
+                precondition(row[0].maxX < row[1].minX && row[1].maxX < row[2].minX)
+                print("Native controls", row)
+                snapshot(frame, name + "-window")
+            }
         }
         if AppVariant.testing {
             precondition(!store.needsInstall && store.previewingLimit && !store.service.ready)
@@ -200,7 +214,47 @@ extension AppDelegate {
         store.theme = "浅色"
         try? await Task.sleep(for: .milliseconds(225))
         snapshot(v, "menu-light")
+        precondition(v.bounds.width == 328 && v.bounds.height < 400)
+        store.setAwake(true)
+        store.mode = .fixed
+        try? await Task.sleep(for: .milliseconds(260))
+        snapshot(v, "menu-awake")
+        store.setAwake(false)
+        store.mode = .smart
         tmp.orderOut(nil)
+        // Exercise the actual NSStatusItem and NSPopover, including their window chrome, on request.
+        if CommandLine.arguments.contains("--verify-popover"), let status = item.button {
+            let previousApp = NSWorkspace.shared.frontmostApplication
+            NSApp.activate(ignoringOtherApps: true)
+            store.theme = "浅色"
+            snapshot(status, "menu-icon")
+            for (theme, name) in [("浅色", "light"), ("深色", "dark")] {
+                store.theme = theme
+                w.setContentSize(regular)
+                w.center()
+                w.makeKeyAndOrderFront(nil)
+                w.makeFirstResponder(nil)
+                try? await Task.sleep(for: .milliseconds(400))
+                snapshot(w.contentView!.superview!, "native-" + name)
+                status.performClick(nil)
+                try? await Task.sleep(for: .milliseconds(300))
+                precondition(pop.isShown && store.popOpen)
+                let host = pop.contentViewController!.view
+                let container = host.window!.contentView!
+                let appearance = host.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua])
+                print("Popover theme", theme, appearance?.rawValue ?? "unknown")
+                precondition(host.bounds.width >= 328 && host.bounds.height >= v.bounds.height - 1)
+                snapshot(container.superview ?? container, "popover-" + name)
+                snapshot(host, "popover-content-" + name)
+                precondition(appearance == (theme == "深色" ? .darkAqua : .aqua))
+                status.performClick(nil)
+                try? await Task.sleep(for: .milliseconds(120))
+                precondition(!pop.isShown && !store.popOpen)
+            }
+            w.orderOut(nil)
+            previousApp?.activate(options: [])
+            print("Native status item and popover passed")
+        }
         // Exercise an active session without a live policy loop, authorization or a network probe.
         let fixture = Store(store.prefs)
         fixture.initialized = true

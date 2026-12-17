@@ -8,9 +8,9 @@ struct AwakePage: View {
         Instrument(inset: 26) {
             HStack(spacing: 25) {
                 ZStack {
-                    Circle().stroke(.white.opacity(0.12), lineWidth: 1)
+                    Circle().stroke(Color.hairline, lineWidth: 1)
                     Circle().inset(by: 7).stroke(
-                        .white.opacity(0.25), style: StrokeStyle(lineWidth: 5, dash: [1.3, 4.1]))
+                        Color.ink.opacity(0.26), style: StrokeStyle(lineWidth: 5, dash: [1.3, 4.1]))
                     if let end = store.awakeUntil {
                         // This timeline is only active while the timed lease is visible.
                         TimelineView(.periodic(from: .now, by: 1)) { clock in
@@ -18,12 +18,12 @@ struct AwakePage: View {
                             Circle().inset(by: 7).trim(
                                 from: 0, to: min(1, remaining / Double(max(1, store.minutes * 60)))
                             )
-                            .stroke(Color.ice, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                            .stroke(Color.ocean, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                             .rotationEffect(.degrees(-90))
                         }
                     }
                     Image(systemName: store.awake ? "cup.and.saucer.fill" : "cup.and.saucer")
-                        .font(.system(size: 38, weight: .light)).foregroundStyle(Color.ice)
+                        .font(.system(size: 38, weight: .light)).foregroundStyle(Color.ocean)
                 }.frame(width: 116, height: 116).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 9) {
                     if let end = store.awakeUntil {
@@ -35,15 +35,17 @@ struct AwakePage: View {
                         store.awake
                             ? (store.screen ? "Mac 和显示器均保持唤醒" : "系统保持运行，屏幕可按时熄灭") : "开启后，Mac 在空闲时仍可继续下载或处理任务。"
                     )
-                    .font(.system(size: 13)).foregroundStyle(.white.opacity(0.75)).lineSpacing(3).fixedSize(
+                    .font(.system(size: 13)).foregroundStyle(Color.quiet).lineSpacing(3).fixedSize(
                         horizontal: false, vertical: true)
                 }
             }
         }
         VStack(alignment: .leading, spacing: 15) {
             Text("保持唤醒时长").titleStyle()
-            Modes([30, 60, 120, 0], $store.minutes) { [30: "30 分钟", 60: "1 小时", 120: "2 小时", 0: "手动"][$0] ?? "" }
-                .disabled(store.awake)
+            Modes([30, 60, 120, 0], $store.minutes, label: "保持唤醒时长") {
+                [30: "30 分钟", 60: "1 小时", 120: "2 小时", 0: "手动"][$0] ?? ""
+            }
+            .disabled(store.awake)
             Toggle("同时保持屏幕常亮", isOn: $store.screen).toggleStyle(.switch).disabled(store.awake)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }.softBox()
@@ -91,7 +93,7 @@ struct ResourcePage: View {
         let rows = store.frame.processes.filter { $0.value(index) > 0 }.sorted {
             $0.value(index) > $1.value(index)
         }
-        Modes([0, 1, 2, 3], $store.metric) { names[$0] }
+        Modes([0, 1, 2, 3], $store.metric, label: "监控指标") { names[$0] }
         Instrument(inset: 20) {
             VStack(spacing: 13) {
                 HStack(alignment: .bottom) { summary }
@@ -137,7 +139,7 @@ struct ResourcePage: View {
                         }
                     }
                 }
-            }.padding(.horizontal, 15).padding(.vertical, 12).frost(16)
+            }.padding(.horizontal, 15).padding(.vertical, 12).frost()
         }
         if index == 3 { Hint("网卡按物理接口统计，不累加代理转发量。经代理的外部连接可能归属于代理进程。") }
     }
@@ -150,7 +152,7 @@ struct SettingsPage: View {
             HStack {
                 Text("外观").titleStyle()
                 Spacer()
-                Modes(["跟随系统", "浅色", "深色"], $store.theme) { $0 }.frame(width: 284)
+                Modes(["跟随系统", "浅色", "深色"], $store.theme, label: "外观") { $0 }.frame(width: 284)
             }
             Divider()
             HStack {

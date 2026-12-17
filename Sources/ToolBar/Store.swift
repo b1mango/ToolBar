@@ -137,7 +137,7 @@ enum Tool: String, CaseIterable, Identifiable {
         return liveLimit < limit ? "自动降速" : "远控中"
     }
     var explanation: String {
-        if previewingLimit { return "预设仅供预览，实际限速由正式版控制。" }
+        if previewingLimit { return "测试版仅预览设置，系统限速需要运行已授权的正式版" }
         if !initialized { return "正在检查系统限速服务" }
         if !authorizationError.isEmpty { return authorizationError }
         if sharedPath { return "UU 使用共享网络通道，已暂停限速以保护画面" }

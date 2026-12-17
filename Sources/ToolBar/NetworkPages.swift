@@ -94,9 +94,9 @@ struct DiagnosisPage: View {
                             hop("desktopcomputer", "指定对端")
                         }
                     }.padding(.horizontal, 6)
-                    Rectangle().fill(.white.opacity(0.14)).frame(height: 1)
+                    Rectangle().fill(Color.hairline).frame(height: 1)
                     Text("每个目标探测 6 次，记录延迟、抖动和未回复率，同时查询 DNS 和出口 IP。")
-                        .foregroundStyle(.white.opacity(0.8)).font(.system(size: 12)).lineSpacing(3)
+                        .foregroundStyle(Color.quiet).font(.system(size: 12)).lineSpacing(3)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
@@ -109,7 +109,7 @@ struct DiagnosisPage: View {
     }
     func hop(_ symbol: String, _ name: String) -> some View {
         VStack(spacing: 11) {
-            Image(systemName: symbol).font(.system(size: 28, weight: .light)).foregroundStyle(Color.ice).frame(
+            Image(systemName: symbol).font(.system(size: 28, weight: .light)).foregroundStyle(Color.ocean).frame(
                 height: 34)
             Text(name).fontWeight(.medium)
         }.frame(width: 72)
@@ -117,7 +117,7 @@ struct DiagnosisPage: View {
     var link: some View {
         Rectangle().fill(
             LinearGradient(
-                colors: [.ice.opacity(0.16), .ice.opacity(0.76), .ice.opacity(0.16)], startPoint: .leading,
+                colors: [.ocean.opacity(0.16), .ocean.opacity(0.76), .ocean.opacity(0.16)], startPoint: .leading,
                 endPoint: .trailing)
         )
         .frame(height: 1).offset(y: -13)
@@ -127,9 +127,10 @@ struct SpeedPage: View {
     @Bindable var store: Store
     var body: some View {
         let r = store.shownResult
-        Modes(SpeedKind.allCases, $store.speedKind) { $0.rawValue }.disabled(store.speedBusy).onChange(
-            of: store.speedKind
-        ) { _, _ in store.speedError = "" }
+        Modes(SpeedKind.allCases, $store.speedKind, label: "测速线路") { $0.rawValue }.disabled(store.speedBusy)
+            .onChange(
+                of: store.speedKind
+            ) { _, _ in store.speedError = "" }
         if store.speedKind == .lan {
             HStack {
                 Field("运行 iPerf3 的主机或 IP", $store.speedPeer, icon: "desktopcomputer")
@@ -150,7 +151,7 @@ struct SpeedPage: View {
                 HStack(spacing: 24) {
                     Stat("下载", r?.down.map { decimal($0) } ?? "—", "Mbps").frame(
                         maxWidth: .infinity, alignment: .leading)
-                    Rectangle().fill(.white.opacity(0.16)).frame(width: 1, height: 52)
+                    Rectangle().fill(Color.hairline).frame(width: 1, height: 52)
                     Stat("上传", r?.up.map { decimal($0) } ?? "—", "Mbps", highlight: false).frame(
                         maxWidth: .infinity, alignment: .leading)
                 }
@@ -166,7 +167,7 @@ struct SpeedPage: View {
                         }
                     }.buttonStyle(ActionStyle(filled: true))
                     Spacer()
-                    Text("测速会短时占用带宽").font(.system(size: 12)).foregroundStyle(.white.opacity(0.74))
+                    Text("测速会短时占用带宽").font(.system(size: 12)).foregroundStyle(Color.quiet)
                 }
             }
         }
@@ -249,7 +250,7 @@ struct PortPage: View {
                     }
                     if row.id != rows.last?.id { Divider() }
                 }
-            }.padding(.horizontal, 16).padding(.vertical, 4).frost(16)
+            }.padding(.horizontal, 16).padding(.vertical, 4).frost()
         }
     }
 }

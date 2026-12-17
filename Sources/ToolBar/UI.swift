@@ -22,7 +22,7 @@ struct Mark: View {
             Image(nsImage: icon).resizable().interpolation(.high).aspectRatio(1, contentMode: .fit)
                 .accessibilityHidden(true)
         } else {
-            Image(systemName: "briefcase.fill").resizable().scaledToFit().foregroundStyle(Color.ocean)
+            Image(systemName: "t.square").resizable().scaledToFit().foregroundStyle(Color.ocean)
                 .accessibilityHidden(true)
         }
     }
@@ -36,9 +36,7 @@ struct Tag: View {
     }
     var body: some View {
         HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 6, height: 6).background(
-                Circle().fill(color.opacity(0.15)).padding(-3)
-            ).padding(.trailing, 3)
+            Circle().fill(color).frame(width: 5, height: 5)
             Text(text).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.quiet)
         }
     }
@@ -97,50 +95,51 @@ struct KeyValue: View {
 struct ActionStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     var filled: Bool = false
-    @Environment(\.colorScheme) private var scheme
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        let accent = scheme == .dark ? Color.ice : Color(rgb: 0x143A40)
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         return configuration.label.font(.system(size: 13, weight: .medium))
-            .foregroundStyle(filled ? (scheme == .dark ? Color(rgb: 0x0B2427) : Color.white) : Color.ink)
-            .padding(.horizontal, 14).frame(minHeight: 34)
-            .background(
-                shape.fill(filled ? accent : Color.raised.opacity(0.8))
-                    .overlay(
-                        shape.strokeBorder(
-                            LinearGradient(
-                                colors: [.white.opacity(0.4), .black.opacity(0.08)], startPoint: .top,
-                                endPoint: .bottom), lineWidth: 0.8)
-                    )
-                    .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
-            )
+            .foregroundStyle(filled ? Color.controlText : Color.ink)
+            .padding(.horizontal, 12).frame(minHeight: 32)
+            .background(shape.fill(filled ? Color.controlFill : Color.raised))
+            .overlay(shape.strokeBorder(Color.hairline, lineWidth: 0.75))
             .opacity(!enabled ? 0.45 : (configuration.isPressed ? 0.66 : 1))
     }
 }
+
+/// Shared hover and pressed feedback for flat command rows, sidebar items and popover shortcuts.
+struct CommandStyle: ButtonStyle {
+    var selected = false
+    private var hovered = State(initialValue: false)
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.contentShape(Rectangle())
+            .background {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(
+                        configuration.isPressed
+                            ? Color.hairline
+                            : selected ? .selection : hovered.wrappedValue && enabled ? .subtle : .clear)
+            }
+            .onHover { hovered.wrappedValue = $0 }
+            .opacity(enabled ? 1 : 0.5)
+    }
+}
+
 struct Modes<T: Hashable>: View {
     let labels: [T]
     @Binding var value: T
     let text: (T) -> String
-    @Environment(\.accessibilityReduceMotion) var reduced
-    init(_ labels: [T], _ value: Binding<T>, text: @escaping (T) -> String) {
+    let label: String
+    init(_ labels: [T], _ value: Binding<T>, label: String, text: @escaping (T) -> String) {
         self.labels = labels
         self._value = value
+        self.label = label
         self.text = text
     }
     var body: some View {
-        HStack(spacing: 3) {
-            ForEach(labels, id: \.self) { item in
-                Button {
-                    value = item
-                } label: {
-                    let active = value == item
-                    Text(text(item)).font(.system(size: 13, weight: active ? .semibold : .regular))
-                        .lineLimit(1).foregroundStyle(active ? Color.ink : Color.quiet)
-                        .frame(maxWidth: .infinity, minHeight: 29)
-                        .background { if active { Color.clear.raisedSurface(8) } }.contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityAddTraits(value == item ? .isSelected : [])
-            }
-        }.padding(3).well(11).animation(reduced ? nil : .easeOut(duration: 0.14), value: value)
+        Picker(label, selection: $value) {
+            ForEach(labels, id: \.self) { item in Text(text(item)).tag(item) }
+        }.pickerStyle(.segmented).labelsHidden().controlSize(.large).tint(.selectedControl)
     }
 }
 struct Field: View {
@@ -163,7 +162,7 @@ struct Field: View {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                 }.buttonStyle(.plain).accessibilityLabel("清空")
             }
-        }.padding(.horizontal, 11).frame(height: 36).well(focused: focused)
+        }.padding(.horizontal, 10).frame(height: 32).well(focused: focused)
     }
 }
 struct EmptyPanel: View {
@@ -184,12 +183,15 @@ struct EmptyPanel: View {
 struct Trend: View {
     var data: [Double]
     var height: CGFloat = 78
+    var compact = false
+    var inspectable = false
+    private var cursor = State<CGFloat?>(initialValue: nil)
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         Canvas { ctx, size in
-            let tint: Color = scheme == .dark ? .ice : Color(rgb: 0x00675F)
+            let tint = Color.ocean
             let maxY = max(0.001, data.max() ?? 0) * 1.12
-            for j in 0...2 {
+            for j in 0..<(compact ? 0 : 3) {
                 let y = 3 + (size.height - 6) * CGFloat(j) / 2
                 var g = Path()
                 g.move(to: CGPoint(x: 0, y: y))
@@ -201,36 +203,74 @@ struct Trend: View {
             guard !data.isEmpty else { return }
             let plotWidth = size.width - 6
             let step = plotWidth / CGFloat(max(data.count - 1, 1))
+            let start: CGFloat = data.count == 1 ? size.width - 3 : 3
             var path = Path()
             var end = CGPoint.zero
             for (i, n) in data.enumerated() {
                 let pt = CGPoint(
-                    x: 3 + CGFloat(i) * step, y: size.height - 3 - (size.height - 6) * CGFloat(n / maxY))
+                    x: start + CGFloat(i) * step, y: size.height - 3 - (size.height - 6) * CGFloat(n / maxY))
                 if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
                 end = pt
             }
             var fill = path
             fill.addLine(to: CGPoint(x: end.x, y: size.height))
-            fill.addLine(to: CGPoint(x: 3, y: size.height))
+            fill.addLine(to: CGPoint(x: start, y: size.height))
             fill.closeSubpath()
             ctx.fill(
                 fill,
                 with: .linearGradient(
-                    Gradient(colors: [tint.opacity(0.24), tint.opacity(0.01)]), startPoint: .zero,
+                    Gradient(colors: [tint.opacity(0.16), tint.opacity(0.01)]), startPoint: .zero,
                     endPoint: CGPoint(x: 0, y: size.height)))
             ctx.stroke(
                 path, with: .color(tint), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+            if inspectable, let fraction = cursor.wrappedValue, data.count > 1 {
+                let index = Int((fraction * CGFloat(data.count - 1)).rounded())
+                let sample = data[index]
+                let x = start + CGFloat(index) * step
+                end = CGPoint(x: x, y: size.height - 3 - (size.height - 6) * CGFloat(sample / maxY))
+                var line = Path()
+                line.move(to: CGPoint(x: x, y: 0))
+                line.addLine(to: CGPoint(x: x, y: size.height))
+                ctx.stroke(line, with: .color(tint.opacity(0.45)), lineWidth: 1)
+                let label = Text(speed(sample)).font(.system(size: 12, weight: .medium)).monospacedDigit()
+                    .foregroundColor(.ink)
+                let resolved = ctx.resolve(label)
+                let width = resolved.measure(in: size).width + 16
+                let origin = x + width + 10 < size.width ? x + 8 : x - width - 8
+                let bounds = CGRect(x: origin, y: 2, width: width, height: 24)
+                let box = Path(roundedRect: bounds, cornerRadius: 6)
+                ctx.fill(box, with: .color(.panel))
+                ctx.stroke(box, with: .color(.hairline), lineWidth: 1)
+                ctx.draw(resolved, at: .init(x: bounds.midX, y: bounds.midY))
+            }
             ctx.fill(
-                Path(ellipseIn: CGRect(x: end.x - 3, y: end.y - 3, width: 6, height: 6)), with: .color(tint))
+                Path(ellipseIn: CGRect(x: end.x - 2.5, y: end.y - 2.5, width: 5, height: 5)), with: .color(tint))
+        }.overlay {
+            if inspectable {
+                GeometryReader { area in
+                    Color.clear.contentShape(Rectangle()).onContinuousHover { phase in
+                        switch phase {
+                        case .active(let point):
+                            cursor.wrappedValue = min(1, max(0, (point.x - 3) / max(1, area.size.width - 6)))
+                        case .ended: cursor.wrappedValue = nil
+                        }
+                    }
+                }
+            }
         }.frame(height: height).padding(.horizontal, 3).accessibilityLabel("趋势图，共 \(data.count) 次采样")
     }
 }
 extension View {
     func softBox() -> some View {
-        self.padding(17).frame(maxWidth: .infinity, alignment: .leading).frost(15)
+        self.padding(16).frame(maxWidth: .infinity, alignment: .leading).frost()
     }
     func titleStyle() -> some View { self.font(.system(size: 14, weight: .semibold)) }
 }
+enum WindowLayout {
+    static let titleInset: CGFloat = 36
+    static let sidebarWidth: CGFloat = 200
+}
+
 struct Root: View {
     @Bindable var store: Store
     @FocusState var finding: Bool
@@ -246,16 +286,18 @@ struct Root: View {
             sidebar
             VStack(spacing: 0) {
                 HStack(spacing: 14) {
-                    Text(store.selected.rawValue).font(.system(size: 24, weight: .semibold))
+                    Text(store.selected.rawValue).font(.system(size: 21, weight: .semibold))
                     Spacer()
                     accessory
-                }.frame(height: 40).padding(.top, 34).padding(.bottom, 7).padding(.horizontal, 26)
-                    .frame(maxWidth: 966)
+                }.frame(height: 36).padding(.top, WindowLayout.titleInset).padding(.bottom, 8).padding(
+                    .horizontal, 28
+                )
+                .frame(maxWidth: 970)
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 16) { page }
                             .frame(maxWidth: 914, alignment: .leading)
-                            .padding(.horizontal, 26).padding(.top, 13).padding(.bottom, 20)
+                            .padding(.horizontal, 28).padding(.top, 8).padding(.bottom, 24)
                             .frame(maxWidth: .infinity)
                     }.id(store.selected).onChange(of: store.showHelp) { _, open in
                         guard open && store.selected == .remote else { return }
@@ -265,7 +307,7 @@ struct Root: View {
                     }
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
-        }.background(WorkspaceBackdrop()).ignoresSafeArea()
+        }.background(Color.paper).ignoresSafeArea()
             .font(.system(size: 13)).foregroundStyle(Color.ink).tint(.ocean).frame(minWidth: 780, minHeight: 625)
             .background { Button("") { finding = true }.keyboardShortcut("k").hidden() }
             .onReceive(NotificationCenter.default.publisher(for: Notification.Name("FocusToolSearch"))) { _ in
@@ -281,10 +323,11 @@ struct Root: View {
     var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Mark().frame(width: 38, height: 38)
-                Text("ToolBar").font(.system(size: 21, weight: .semibold)).tracking(-0.6)
-                if AppVariant.testing { Text("β").font(.headline).foregroundStyle(Color.ocean) }
-            }.padding(.leading, 5).padding(.bottom, 20).accessibilityLabel("工具合集 " + AppVariant.name)
+                Mark().frame(width: 32, height: 32)
+                Text("ToolBar").font(.system(size: 18, weight: .semibold)).tracking(-0.45)
+                if AppVariant.testing { Text("测试版").font(.system(size: 11)).foregroundStyle(Color.quiet) }
+            }.frame(height: 36).padding(.leading, 6).padding(.bottom, 16).accessibilityElement(children: .combine)
+                .accessibilityLabel("工具合集 " + AppVariant.name)
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .medium))
                 TextField("查找工具", text: $store.search).textFieldStyle(.plain).focused($finding).onSubmit {
@@ -302,16 +345,18 @@ struct Root: View {
                         Image(systemName: "xmark.circle.fill")
                     }.buttonStyle(.plain).accessibilityLabel("清空")
                 }
-            }.foregroundStyle(Color.quiet).padding(.horizontal, 10).frame(height: 33).well(focused: finding)
+            }.foregroundStyle(Color.quiet).padding(.horizontal, 10).frame(height: 30).well(focused: finding)
             group("网络", Array(Tool.allCases.prefix(5)))
             group("系统", [.awake, .resources, .autopilot])
             if options.isEmpty { Text("未找到工具").foregroundStyle(.secondary).padding(12) }
             Spacer(minLength: 12)
             Divider().padding(.horizontal, 8).padding(.bottom, 8)
             if options.contains(.settings) { nav(.settings) }
-        }.padding(.horizontal, 12).padding(.top, 29).padding(.bottom, 12).frame(width: 190)
-            .frame(maxHeight: .infinity).frost(23, floating: true).padding(.vertical, 13).padding(.leading, 13)
-            .animation(reduced ? nil : .easeOut(duration: 0.13), value: store.selected)
+        }.padding(.horizontal, 12).padding(.top, WindowLayout.titleInset).padding(.bottom, 12).frame(
+            width: WindowLayout.sidebarWidth
+        )
+        .frame(maxHeight: .infinity).background(Mist(tint: .rail))
+        .overlay(alignment: .trailing) { Rectangle().fill(Color.hairline).frame(width: 0.5) }
     }
     func open(_ t: Tool) {
         store.search = ""
@@ -321,8 +366,8 @@ struct Root: View {
     @ViewBuilder func group(_ title: String, _ tools: [Tool]) -> some View {
         let show = tools.filter { options.contains($0) }
         if !show.isEmpty {
-            Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.quiet).padding(.leading, 10)
-                .padding(.bottom, 6).padding(.top, 22)
+            Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(Color.quiet).padding(.leading, 10)
+                .padding(.bottom, 6).padding(.top, 20)
             ForEach(show) { nav($0) }
         }
     }
@@ -331,16 +376,17 @@ struct Root: View {
         return Button {
             open(t)
         } label: {
-            HStack(spacing: 12) {
-                Image(systemName: t.symbol).font(.system(size: 16, weight: on ? .medium : .regular))
+            HStack(spacing: 10) {
+                Image(systemName: t.symbol).font(.system(size: 15, weight: on ? .medium : .regular))
                     .foregroundStyle(on ? Color.ocean : Color.quiet).frame(width: 21)
-                Text(t.rawValue).font(.system(size: 14, weight: on ? .semibold : .regular))
+                Text(t.rawValue).font(.system(size: 13, weight: on ? .medium : .regular)).foregroundStyle(
+                    on ? Color.ocean : Color.ink)
                 Spacer()
                 if (t == .remote && store.limited) || (t == .awake && store.awake) {
                     Circle().fill(Color.ocean).frame(width: 6, height: 6)
                 }
-            }.padding(.horizontal, 13).frame(height: 40).contentShape(Rectangle())
-        }.buttonStyle(NavigationStyle(active: on)).padding(.vertical, 1)
+            }.padding(.horizontal, 10).frame(height: 34).contentShape(Rectangle())
+        }.buttonStyle(CommandStyle(selected: on)).padding(.vertical, 1)
             .accessibilityAddTraits(on ? .isSelected : [])
     }
     @ViewBuilder var accessory: some View {
@@ -383,20 +429,6 @@ struct Root: View {
         case .resources: ResourcePage(store: store)
         case .autopilot: AutopilotPage(store: store)
         case .settings: SettingsPage(store: store)
-        }
-    }
-}
-
-private struct NavigationStyle: ButtonStyle {
-    let active: Bool
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.background {
-            if active {
-                Color.clear.raisedSurface(12)
-                    .overlay(alignment: .leading) { Capsule().fill(Color.ocean).frame(width: 3, height: 15) }
-            } else if configuration.isPressed {
-                RoundedRectangle(cornerRadius: 12).fill(Color.subtle)
-            }
         }
     }
 }

@@ -28,7 +28,7 @@ struct ProxyPage: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 Field("搜索应用、域名或出口", $store.routeQuery)
-                Modes([false, true], $store.routeByHost) { $0 ? "域名" : "应用" }.frame(width: 136)
+                Modes([false, true], $store.routeByHost, label: "连接分组") { $0 ? "域名" : "应用" }.frame(width: 136)
             }
             if !store.routeError.isEmpty {
                 EmptyPanel("network.slash", "Clash 连接不可用", store.routeError)
@@ -102,7 +102,7 @@ struct ProxyPage: View {
                             Color.clear.frame(width: 12, height: 1)
                         }.font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).padding(
                             .horizontal, 12
-                        ).frame(height: 35)
+                        ).frame(height: 32)
                         Divider()
                         LazyVStack(spacing: 0) {
                             ForEach(groups) { group in
@@ -110,7 +110,7 @@ struct ProxyPage: View {
                                 if group.id != groups.last?.id { Divider().padding(.leading, 46) }
                             }
                         }
-                    }.padding(.horizontal, 5).padding(.vertical, 4).frost(17)
+                    }.padding(.horizontal, 4).padding(.vertical, 4).frost()
                 }
             }
         }
@@ -148,11 +148,11 @@ struct ProxyPage: View {
                     Image(systemName: open ? "chevron.down" : "chevron.right").font(
                         .system(size: 10, weight: .medium)
                     ).foregroundStyle(.secondary).frame(width: 12)
-                }.lineLimit(1).monospacedDigit().padding(.horizontal, 12).frame(height: 47).contentShape(
+                }.lineLimit(1).monospacedDigit().padding(.horizontal, 12).frame(height: 44).contentShape(
                     Rectangle()
                 ).background(
                     open ? Color.ocean.opacity(0.10) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
-            }.buttonStyle(.plain).accessibilityHint(open ? "收起明细" : "展开线路明细")
+            }.buttonStyle(CommandStyle()).accessibilityHint(open ? "收起明细" : "展开线路明细")
             if open {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .firstTextBaseline) {

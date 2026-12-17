@@ -7,8 +7,9 @@ swift build -c release --product ToolBar
 bin=$(swift build -c release --show-bin-path)
 if [[ ! -x "$bin/ToolBar" ]]; then bin=.build/release; fi
 stage=$(mktemp -d "$PWD/artifacts/test-app.XXXXXX")
+version=$(plutil -extract CFBundleShortVersionString raw -o - Resources/Info.plist)
 name='ToolBar 测试版'
-identifier='cc.b1mango.toolbar.testing'
+identifier="cc.b1mango.toolbar.testing.v$version"
 if [[ "${1:-}" == "--autopilot" ]]; then
     name='ToolBar 1.3 测试版'
     identifier='cc.b1mango.toolbar.testing.autopilot'
@@ -29,11 +30,13 @@ codesign --force --sign - --options runtime --timestamp=none "$app"
 codesign --verify --deep --strict "$app"
 
 # Avoid overwriting an existing package or a user-created link.
-dest="$HOME/Desktop/$name.app"
+destination_dir="${TOOLBAR_TEST_DESTINATION:-$HOME/Desktop}"
+mkdir -p "$destination_dir"
+dest="$destination_dir/$name.app"
 number=1
 while [[ -e "$dest" || -L "$dest" ]]; do
     number=$((number + 1))
-    dest="$HOME/Desktop/$name $number.app"
+    dest="$destination_dir/$name $number.app"
 done
 mv -n "$app" "$dest"
 [[ ! -d "$app" ]]
