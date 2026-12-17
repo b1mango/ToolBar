@@ -254,18 +254,18 @@ struct QuickPanel: View {
                 }.buttonStyle(ActionStyle())
             }
             if !store.powerError.isEmpty { Hint(store.powerError, error: true) }
-            HStack(spacing: 10) {
-                ForEach([Tool.diagnosis, .proxy, .resources]) { tool in
+            HStack(spacing: 4) {
+                ForEach([Tool.diagnosis, .proxy, .resources, .autopilot]) { tool in
                     Button {
                         store.show?(tool)
                     } label: {
                         HStack(spacing: 5) {
                             Image(systemName: tool.symbol).font(.system(size: 13, weight: .medium))
-                            Text(tool.rawValue).font(.system(size: 12))
+                            Text(tool.rawValue).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.87)
                         }.frame(maxWidth: .infinity, minHeight: 30).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
-            }.padding(.vertical, 5).frost(12)
+            }.padding(.horizontal, 6).padding(.vertical, 5).frost(12)
             Button {
                 store.show?(.remote)
             } label: {

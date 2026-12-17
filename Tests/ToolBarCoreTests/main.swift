@@ -4,6 +4,7 @@ import ToolBarCore
 PolicyTests().testAdaptiveLimit()
 testPlans()
 testGroups()
+try testAutopilot()
 if CommandLine.arguments.contains("shaper") {
     testControl()
     exit(0)

@@ -5,7 +5,7 @@ import ToolBarCore
 extension AppDelegate {
     func verifyUI() async {
         let base = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent(
-            "artifacts/v12-views")
+            "artifacts/v13-views")
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         func snapshot(_ view: NSView, _ name: String) {
             view.layoutSubtreeIfNeeded()
@@ -43,6 +43,31 @@ extension AppDelegate {
             precondition(!FileManager.default.fileExists(atPath: Bundle.main.bundlePath + "/Contents/Helpers"))
             print("Test app isolation passed")
         }
+        if AppVariant.autopilotPreview { precondition(store.selected == .autopilot) }
+        let board = NSPasteboard.withUniqueName()
+        for mode in HostingMode.allCases {
+            let text = mode.prompt(until: "明天 08:00", style: "均衡", windows: true)
+            store.copy(text, to: board)
+            precondition(board.string(forType: .string) == text)
+        }
+        board.releaseGlobally()
+        store.toast = ""
+        print("Autopilot clipboard checks passed")
+        store.selected = .autopilot
+        await capture("autopilot-light", "浅色", size: regular)
+        try? await Task.sleep(for: .milliseconds(400))
+        await capture("autopilot-dark", "深色", size: small)
+        store.monitor?.cancel()
+        store.allowsWindows = true
+        store.hostingStyle = "质量优先"
+        let sample =
+            #"{"watching":true,"gateway":true,"routing":"configured","waiting":1,"batch":{"id":"00000000000000000000000000000000","mode":"night","end":1800000000,"report":false,"jobs":[{"title":"测试项目 · 制作","phase":"active","note":""},{"title":"测试项目 · 校验","phase":"blocked","note":"余额不足"}]}}"#
+        store.autopilot = try! JSONDecoder().decode(AutopilotPanel.self, from: Data(sample.utf8))
+        await capture("autopilot-example", "深色", size: .init(width: 1120, height: 820))
+        store.autopilot = nil
+        store.autopilotError = "无法读取本机托管状态，稍后会重试。"
+        await capture("autopilot-offline", "浅色", size: small)
+        store.autopilotError = ""
         let tools: [Tool] = [.remote, .diagnosis, .proxy, .speed, .ports, .awake, .resources, .settings]
         for (n, t) in tools.enumerated() {
             store.theme = n % 2 == 0 ? "浅色" : "深色"

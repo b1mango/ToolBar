@@ -3,7 +3,8 @@ import SwiftUI
 import ToolBarCore
 
 enum AppVariant {
-    static let testing = Bundle.main.bundleIdentifier == "cc.b1mango.toolbar.testing"
+    static let autopilotPreview = Bundle.main.bundleIdentifier == "cc.b1mango.toolbar.testing.autopilot"
+    static let testing = autopilotPreview || Bundle.main.bundleIdentifier == "cc.b1mango.toolbar.testing"
     static let name = testing ? "ToolBar 测试版" : "ToolBar"
     static let show = Notification.Name((Bundle.main.bundleIdentifier ?? "cc.b1mango.toolbar") + ".show")
 }

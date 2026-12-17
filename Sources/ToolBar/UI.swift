@@ -304,7 +304,7 @@ struct Root: View {
                 }
             }.foregroundStyle(Color.quiet).padding(.horizontal, 10).frame(height: 33).well(focused: finding)
             group("网络", Array(Tool.allCases.prefix(5)))
-            group("系统", [.awake, .resources])
+            group("系统", [.awake, .resources, .autopilot])
             if options.isEmpty { Text("未找到工具").foregroundStyle(.secondary).padding(12) }
             Spacer(minLength: 12)
             Divider().padding(.horizontal, 8).padding(.bottom, 8)
@@ -366,6 +366,7 @@ struct Root: View {
         case .awake: Tag(store.awake ? "保持唤醒" : "已关闭", store.awake ? .ocean : .secondary)
         case .speed: if store.speedBusy { Tag(store.speedStatus) }
         case .resources: Tag("实时采样")
+        case .autopilot: AutopilotActions(store: store)
         case .settings:
             Text("ToolBar   " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "开发版"))
                 .foregroundStyle(.secondary)
@@ -380,6 +381,7 @@ struct Root: View {
         case .ports: PortPage(store: store)
         case .awake: AwakePage(store: store)
         case .resources: ResourcePage(store: store)
+        case .autopilot: AutopilotPage(store: store)
         case .settings: SettingsPage(store: store)
         }
     }

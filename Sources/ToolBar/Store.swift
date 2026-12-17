@@ -11,6 +11,7 @@ enum Tool: String, CaseIterable, Identifiable {
     case ports = "端口管理"
     case awake = "防休眠"
     case resources = "资源监控"
+    case autopilot = "夜间托管"
     case settings = "设置"
     var id: Self { self }
     var symbol: String {
@@ -22,6 +23,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .ports: return "terminal"
         case .awake: return "cup.and.saucer"
         case .resources: return "cpu"
+        case .autopilot: return "moon.stars"
         case .settings: return "gearshape"
         }
     }
@@ -34,6 +36,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .ports: return "port pid 监听"
         case .awake: return "唤醒 屏幕 睡眠"
         case .resources: return "CPU 内存 磁盘 进程 网络 占用"
+        case .autopilot: return "Overnight Autopilot T3 夜间 离开 单机 收尾 托管 晨报 自动 调度"
         case .settings: return "登录 自启 偏好 主题"
         }
     }
@@ -69,6 +72,13 @@ enum Tool: String, CaseIterable, Identifiable {
     var popOpen = false
     var search = ""
     var toast = ""
+    var autopilot: AutopilotPanel?
+    var autopilotError = ""
+    var confirmBatch: String?
+    var stoppingBatch = false
+    var allowsWindows = false
+    var hostingStyle = "均衡"
+    var hostingTime = Calendar.current.date(bySettingHour: 8, minute: 0, second: 0, of: Date()) ?? Date()
     var theme = "跟随系统" {
         didSet {
             prefs.set(theme, forKey: "theme")
@@ -198,7 +208,9 @@ enum Tool: String, CaseIterable, Identifiable {
     }
     init(_ prefs: UserDefaults = .standard) {
         self.prefs = prefs
-        selected = Tool(rawValue: prefs.string(forKey: "selected") ?? "") ?? .remote
+        selected =
+            Tool(rawValue: prefs.string(forKey: "selected") ?? "")
+            ?? (AppVariant.autopilotPreview ? .autopilot : .remote)
         mode = LimitMode(rawValue: prefs.string(forKey: "mode") ?? "") ?? .smart
         let saved = prefs.double(forKey: "limit")
         limit = Self.limits.contains(saved) ? saved : 2
@@ -361,6 +373,22 @@ enum Tool: String, CaseIterable, Identifiable {
                     try? await Task.sleep(for: .seconds(3))
                 }
             }
+        } else if selected == .autopilot {
+            monitor = Task {
+                while !Task.isCancelled {
+                    do {
+                        let result = try await AutopilotPanel.read()
+                        try Task.checkCancellation()
+                        autopilot = result
+                        autopilotError = ""
+                    } catch {
+                        guard !Task.isCancelled else { return }
+                        autopilot = nil
+                        autopilotError = error.localizedDescription
+                    }
+                    try? await Task.sleep(for: .seconds(10))
+                }
+            }
         } else if selected == .ports {
             loadPorts()
         } else if selected == .settings {
@@ -490,10 +518,9 @@ enum Tool: String, CaseIterable, Identifiable {
             loginError = "无法修改登录项 · " + error.localizedDescription
         }
     }
-    func copy(_ value: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(value, forType: .string)
-        flash("已复制")
+    func copy(_ value: String, to board: NSPasteboard = .general) {
+        board.clearContents()
+        flash(board.setString(value, forType: .string) ? "已复制" : "复制失败")
     }
     func flash(_ msg: String) {
         toast = msg

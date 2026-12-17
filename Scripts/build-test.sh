@@ -8,11 +8,16 @@ bin=$(swift build -c release --show-bin-path)
 if [[ ! -x "$bin/ToolBar" ]]; then bin=.build/release; fi
 stage=$(mktemp -d "$PWD/artifacts/test-app.XXXXXX")
 name='ToolBar 测试版'
+identifier='cc.b1mango.toolbar.testing'
+if [[ "${1:-}" == "--autopilot" ]]; then
+    name='ToolBar 1.3 测试版'
+    identifier='cc.b1mango.toolbar.testing.autopilot'
+fi
 app="$stage/$name.app"
 plist="$app/Contents/Info.plist"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Resources/Info.plist "$plist"
-plutil -replace CFBundleIdentifier -string cc.b1mango.toolbar.testing "$plist"
+plutil -replace CFBundleIdentifier -string "$identifier" "$plist"
 plutil -replace CFBundleExecutable -string ToolBarTest "$plist"
 plutil -replace CFBundleName -string "$name" "$plist"
 plutil -replace CFBundleDisplayName -string "$name" "$plist"
