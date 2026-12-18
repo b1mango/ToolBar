@@ -7,7 +7,7 @@ enum AppVariant {
     static let testing =
         Bundle.main.bundleIdentifier == "cc.b1mango.toolbar.testing"
         || Bundle.main.bundleIdentifier?.hasPrefix("cc.b1mango.toolbar.testing.") == true
-    static let name = testing ? "ToolBar 测试版" : "ToolBar"
+    static let name = "ToolBar"
     static let show = Notification.Name((Bundle.main.bundleIdentifier ?? "cc.b1mango.toolbar") + ".show")
 }
 
@@ -223,7 +223,7 @@ enum AppVariant {
 }
 if CommandLine.arguments.contains("--service-status") {
     if AppVariant.testing {
-        print("测试版不接管系统限速服务")
+        print("当前仅预览限速，不接管系统服务")
         exit(1)
     }
     let status = ShaperStatus.send(-1)

@@ -163,7 +163,7 @@ struct SettingsPage: View {
             }
             Divider()
             HStack {
-                Text(AppVariant.testing ? "测试版不随 Mac 登录启动" : "登录 Mac 时在菜单栏启动")
+                Text(AppVariant.testing ? "当前构建不支持登录自启" : "登录 Mac 时在菜单栏启动")
                 Spacer()
                 Toggle("登录 Mac 时在菜单栏启动", isOn: Binding(get: { store.login }, set: { store.setLogin($0) }))
                     .labelsHidden().toggleStyle(.switch).disabled(AppVariant.testing)

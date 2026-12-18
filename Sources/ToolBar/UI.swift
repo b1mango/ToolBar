@@ -324,8 +324,7 @@ struct Root: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Mark().frame(width: 32, height: 32)
-                Text("ToolBar").font(.system(size: 18, weight: .semibold)).tracking(-0.45)
-                if AppVariant.testing { Text("测试版").font(.system(size: 11)).foregroundStyle(Color.quiet) }
+                Text(AppVariant.name).font(.system(size: 18, weight: .semibold)).tracking(-0.45)
             }.frame(height: 36).padding(.leading, 6).padding(.bottom, 16).accessibilityElement(children: .combine)
                 .accessibilityLabel("工具合集 " + AppVariant.name)
             HStack(spacing: 7) {

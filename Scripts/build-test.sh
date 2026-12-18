@@ -11,7 +11,7 @@ version=$(plutil -extract CFBundleShortVersionString raw -o - Resources/Info.pli
 name='ToolBar 测试版'
 identifier="cc.b1mango.toolbar.testing.v$version"
 if [[ "${1:-}" == "--autopilot" ]]; then
-    name='ToolBar 1.3 测试版'
+    name='ToolBar 托管预览'
     identifier='cc.b1mango.toolbar.testing.autopilot'
 fi
 app="$stage/$name.app"
@@ -23,6 +23,7 @@ plutil -replace CFBundleExecutable -string ToolBarTest "$plist"
 plutil -replace CFBundleName -string "$name" "$plist"
 plutil -replace CFBundleDisplayName -string "$name" "$plist"
 plutil -lint "$plist"
+install -m644 LICENSE "$app/Contents/Resources/LICENSE"
 install -m755 "$bin/ToolBar" "$app/Contents/MacOS/ToolBarTest"
 strip -x -S "$app/Contents/MacOS/ToolBarTest"
 /usr/bin/swift Scripts/Icon.swift "$stage/AppIcon.iconset"

@@ -13,6 +13,7 @@ install -m755 "$bin/ToolBar" "$app/Contents/MacOS/ToolBar"
 install -m755 "$bin/ToolBarShaper" "$app/Contents/Helpers/ToolBarShaper"
 strip -x -S "$app/Contents/MacOS/ToolBar" "$app/Contents/Helpers/ToolBarShaper"
 codesign --force --sign - --options runtime --timestamp=none --identifier cc.b1mango.toolbar.shaper "$app/Contents/Helpers/ToolBarShaper"
+install -m644 LICENSE "$app/Contents/Resources/LICENSE"
 install -m755 Scripts/service.sh "$app/Contents/Resources/service.sh"
 /usr/bin/swift Scripts/Icon.swift "$PWD/artifacts/AppIcon.iconset"
 iconutil -c icns -o "$app/Contents/Resources/AppIcon.icns" artifacts/AppIcon.iconset
